@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, reactive, onMounted, onUnmounted } from "vue";
+import { computed, ref, reactive, onMounted, onUnmounted, watch } from "vue";
 import { withBase } from "vitepress";
 import { data } from "../graph.data.mts";
 import { createLayout, stepLayout } from "../graph-layout";
+import { topics } from '../../topics';
+import { data as articles } from '../page-previews.data.mts';
+import { useLearning, loadLearning } from '../learning';
+const { entry } = useLearning();
+const category = ref(''), isolated = ref(false), local = ref(false);
 const query = ref(""),
   selected = ref(""),
   scale = ref(1);
@@ -64,6 +69,9 @@ function motionChange() {
   }
 }
 onMounted(() => {
+  loadLearning();
+  const article = new URLSearchParams(location.search).get('article');
+  if (article && lookup.has(article)) { selected.value = article; local.value = true; }
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", up);
@@ -93,6 +101,13 @@ const neighbors = computed(
     ),
 );
 const related = computed(() => nodes.filter((n) => neighbors.value.has(n.id)));
+const visibleNodes = computed(() => nodes.filter(n => (!category.value || n.topic === category.value) && (!query.value || n.title.toLowerCase().includes(query.value.toLowerCase())) && (!isolated.value || !data.edges.some(e => e.from === n.id || e.to === n.id)) && (!local.value || !selected.value || n.id === selected.value || neighbors.value.has(n.id))));
+const visibleIds = computed(() => new Set(visibleNodes.value.map(n => n.id)));
+const visibleEdges = computed(() => data.edges.filter(e => visibleIds.value.has(e.from) && visibleIds.value.has(e.to)));
+const details = computed(() => articles.find(a => a.url === active.value?.url));
+const incoming = computed(() => data.edges.filter(e => e.to === selected.value && e.kind === 'reference').map(e => lookup.get(e.from)!));
+const prerequisites = computed(() => data.edges.filter(e => e.to === selected.value && e.kind === 'prerequisite').map(e => lookup.get(e.from)!));
+watch([category, query, isolated], () => { selected.value = ''; local.value = false; });
 function dim(n: Node) {
   return (
     (query.value &&
@@ -158,6 +173,7 @@ function reset() {
   offset.value = { x: 0, y: 0 };
   selected.value = "";
   query.value = "";
+  category.value = ''; isolated.value = false; local.value = false;
   nodes.forEach((n) => {
     n.pinned = false;
   });
@@ -181,6 +197,8 @@ function label(n: Node) {
         aria-label="查找文章"
       />
     </header>
+    <div class="graph-filters"><label>知识方向 <select v-model="category"><option value="">全部方向</option><option v-for="topic in topics" :key="topic.id" :value="topic.id">{{ topic.title }}</option></select></label><label><input v-model="isolated" type="checkbox" /> 仅看未关联文章</label><label><input v-model="local" type="checkbox" :disabled="!selected" /> 当前文章局部图谱</label><span role="status">显示 {{ visibleNodes.length }} 篇 · {{ visibleEdges.length }} 条关联</span></div>
+    <p class="graph-legend">实线：文章引用 · 虚线：学习路线中的先后建议</p>
     <div class="graph-workspace">
       <section class="graph-stage" aria-label="知识关系图">
         <div class="graph-controls">
@@ -210,16 +228,16 @@ function label(n: Node) {
             :transform="`translate(${offset.x} ${offset.y}) translate(500 400) scale(${scale}) translate(-500 -400)`"
           >
             <line
-              v-for="e in data.edges"
+              v-for="e in visibleEdges"
               :key="e.from + e.to"
               :x1="lookup.get(e.from)!.x"
               :y1="lookup.get(e.from)!.y"
               :x2="lookup.get(e.to)!.x"
               :y2="lookup.get(e.to)!.y"
-              :class="{ connected: selected === e.from || selected === e.to }"
+              :class="{ connected: selected === e.from || selected === e.to, prerequisite: e.kind === 'prerequisite' }"
             />
             <g
-              v-for="n in nodes"
+              v-for="n in visibleNodes"
               :key="n.id"
               :data-node="n.id"
               tabindex="0"
@@ -250,7 +268,10 @@ function label(n: Node) {
         <template v-if="active"
           ><small>{{ active.group }}</small>
           <h2>{{ active.title }}</h2>
+          <p>{{ details?.summary }}</p><p>{{ entry(active.url)?.status === 'done' ? '已掌握' : entry(active.url) ? '学习中' : '未学习' }} · 约 {{ details?.minutes || 1 }} 分钟</p>
           <a class="graph-read" :href="withBase(active.url)">阅读文章 ↗</a>
+          <template v-if="prerequisites.length"><h3>路线建议先学</h3><button v-for="n in prerequisites" :key="n.id" @click="selected = n.id">{{ n.title }}</button></template>
+          <template v-if="incoming.length"><h3>引用了本文</h3><button v-for="n in incoming" :key="n.id" @click="selected = n.id">{{ n.title }}</button></template>
           <h3>
             关联文章 <span>{{ related.length }}</span>
           </h3>
@@ -261,13 +282,10 @@ function label(n: Node) {
         ><template v-else
           ><small>目录</small>
           <h2>文章关联</h2>
-          <p>连线来自文章中的链接。节点越大，关联越多。</p>
+          <p>实线来自文章引用，虚线表示学习路线的先后建议。节点越大，关联越多。</p>
           <h3>{{ query ? "搜索结果" : "全部文章" }}</h3>
           <button
-            v-for="n in nodes.filter(
-              (n) =>
-                !query || n.title.toLowerCase().includes(query.toLowerCase()),
-            )"
+            v-for="n in visibleNodes"
             :key="n.id"
             @click="selected = n.id"
           >
@@ -275,13 +293,10 @@ function label(n: Node) {
           </button>
           <p
             v-if="
-              query &&
-              !nodes.some((n) =>
-                n.title.toLowerCase().includes(query.toLowerCase()),
-              )
+              !visibleNodes.length
             "
           >
-            没有匹配的文章。
+            没有匹配的文章。请调整筛选条件或点击复位。
           </p></template
         >
       </aside>

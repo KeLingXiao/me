@@ -1,3 +1,8 @@
+---
+status: 编写中
+description: 理解 Vue 的声明式设计、组件更新与 Vue2 / Vue3 响应式机制。
+---
+
 # Vue 的理解
 
 1. 声明式框架: Vue 核心特点就是 **声明式** 框架(不关心过程), 声明式更加关注 结果, 命令式关注 过程
@@ -24,30 +29,38 @@
 
 6. 渐进式框架
 
-# 谈谈你对 SPA 的理解
+## 谈谈你对 SPA 的理解
 
 1. 分类:
 
-- SPA:
-- MPA:
+- SPA：页面主要在客户端切换，通过更新页面局部内容完成路由导航。
+- MPA：不同页面通常由服务器返回独立 HTML 文档，导航会加载新页面。
 
-# 为何需要虚拟 DOM
+## 为何需要虚拟 DOM
 
-常用的框架 React/Vue 都引入了 VirtualDOM, 为了就是降低 操作 真实 DOM 的次数 提升 效率
+React 和 Vue 使用虚拟 DOM 描述界面，并通过差异比较与更新策略协调组件渲染。它有助于组织声明式更新和支持不同渲染目标，但也会产生额外计算，不能认为它在所有场景下都比直接操作 DOM 更快。
 
-1. 什么是虚拟DOM: 虚拟DOM就是 通过 对象 来描述一个 DOM 节点的方式. 解决的第一个问题就是 直接操作 DOM 效率低 而 操作 JS 效率高 则我们将操作方改编为 JS 层面 以此提升效率, 解决的第二个问题就是 虚拟 DOM 不依赖于平台的 所以可以实现跨平台
+1. 什么是虚拟 DOM：通过对象描述界面节点。数据变化后，渲染器比较前后描述，再将需要的变化应用到实际界面。性能取决于具体任务和实现方式，比较时应确保两种方案执行相同任务、得到相同结果。
 
 ```ts
-// 效率低
-for (let i = 0; i < 1e6; i++) {
-  document.body.appendChild(document.createElement("div"));
+// 相同任务：把已有列表中某一行的文字更新为 nextText。
+function rebuildList(root: HTMLElement, items: string[], index: number, nextText: string) {
+  const updated = items.map((text, i) => i === index ? nextText : text);
+  root.replaceChildren(...updated.map(text => {
+    const row = document.createElement('div');
+    row.textContent = text;
+    return row;
+  }));
 }
 
-// 效率高
-for (let i = 0; i < 1e6; i++) {
-  console.log(i);
+function updateOneRow(root: HTMLElement, index: number, nextText: string) {
+  root.children[index].textContent = nextText;
 }
 ```
+
+::: warning 比较前先确认任务等价
+上例假设初始列表内容、节点结构和更新目标相同，展示全量重建与定点更新的工作量差异。它没有实现虚拟 DOM，也不是 Vue 性能基准。真实测试还需要控制节点数量、执行环境、预热和测量方式；把 DOM 操作与 console.log 比较无法得出有效结论。
+:::
 
 2. VDOM 是如何生成的: Vue 中编写的模板通常都会被编译器编译为 `render 函数`, 通过 `执行 render 函数` 来生成 `Virtual DOM` 后续执行 patch 方法 转换为真实DOM
 3. VDOM 如何做 DIFF:
@@ -67,7 +80,7 @@ function patch(newNode) {
 }
 ```
 
-# 谈谈你对 组件化的理解
+## 谈谈你对 组件化的理解
 
 组件化或模块化最终目的 都是 提高复用性和组合性
 
@@ -86,13 +99,13 @@ function patch(newNode) {
 - 数据变化会重新执行 watcher/effect
 - 组件划分不合理时 渲染更新也会不合理(太多组件会导致 watcher/effect 过多产生性能浪费)
 
-# Vue 通过数据劫持可以精确探测数据变化 为何 还需要 虚拟 DOM 进行 DIFF 操作呢?
+## Vue 通过数据劫持可以精确探测数据变化 为何 还需要 虚拟 DOM 进行 DIFF 操作呢?
 
 Vue 的设计是 ==组件级 watcher/effect== 每个组件都属一个 watcher/effect 没有采用一个属性对应一个 watcher/effect 因为这样设计可以有效减少 watcher/effect 的数量 降低性能损耗. 由于没有每个属性都有对应的 `watcher/effect` 所以需要 DOMDiff 来进行 差异检测 最后 组件进行更新
 
-# Vue2/3 响应式的理解
+## Vue2/3 响应式的理解
 
-## 如何实现响应式 & 弊端
+### 如何实现响应式 & 弊端
 
 Vue2 采用 `Object.defineProperty` API 来实现数据劫持, 相关实现方法是 [defineReactive](https://github.com/vuejs/vue/blob/9e88707940088cb1f4cd7dd210c9168a50dc347c/src/core/observer/index.ts#L128) 而 Object.defineProperty 只能对已存在属性进行劫持 无法对新增或删除属性进行劫持 所以 Vue2 额外实现了 `$set/$delete`, 还有一个问题就是 无法对数组进行劫持, 所以 Vue2 采用 函数劫持/重写数组方法 的形式来实现 劫持
 

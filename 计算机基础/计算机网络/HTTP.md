@@ -1,3 +1,8 @@
+---
+status: 编写中
+description: 从 HTTP 的发展理解请求、响应、连接复用与协议演进；部分后续章节仍在整理。
+---
+
 # HTTP
 - 只有搞懂 HTTP 你才可以逐步明白 Nginx/URI/URL/HTTP Cache/HTTP/HTTPS/HTTP2 ~ HTTP3 之间的不同与区别
 - 在开发时用到的 HTTP 尤为简单 但是底层运行机制和工作原理 并没有理解, 你可能遇到很多问题如下

@@ -12,7 +12,7 @@ function walk(directory) {
     pages++
     const html = fs.readFileSync(filename, 'utf8')
     for (const match of html.matchAll(/\b(?:href|src)="([^"#]+)"/g)) {
-      const href = match[1].split(/[?#]/)[0]
+      const href = match[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").split(/[?#]/)[0]
       if (!href || /^(?:https?:|data:|mailto:|tel:|\/\/)/.test(href)) continue
       if (href.startsWith('/') && !href.startsWith('/me/')) { failures.push(`${filename}: base 路径错误 ${href}`); continue }
       let target

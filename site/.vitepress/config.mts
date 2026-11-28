@@ -6,10 +6,10 @@ import { watchRepository } from './watch-repository'
 export default defineConfig({
   lang: 'zh-CN',
   title: 'CS 通关',
-  description: '记录学习面试与思考实践',
+  description: '面向开发者的计算机知识库、系统化学习路线与面试复习工具',
   base: '/me/',
   // Keep local dependency workspaces out of page discovery and dependency scanning.
-  srcExclude: ['.math-install/**', '.pnpm-local/**', '.pnpm-store/**', '.ci-check/**', 'code/**'],
+  srcExclude: ['.math-install/**', '.pnpm-local/**', '.pnpm-store/**', '.ci-check/**', 'code/**', 'notes/README.md'],
   vite: {
     worker: { format: 'es' },
     plugins: [watchRepository()],
@@ -21,7 +21,6 @@ export default defineConfig({
     optimizeDeps: { entries: ['.vitepress/theme/index.ts'], include: ['typescript/lib/typescript.js'] }
   },
   head: [['link', { rel: 'icon', type: 'image/png', href: '/me/cs-pass.png' }]],
-  rewrites: { 'notes/README.md': 'index.md' },
   markdown: {
     lineNumbers: true, math: true, languageAlias: { gitignore: 'ini' },
     config(md) {
@@ -57,11 +56,13 @@ export default defineConfig({
       { text: '首页', link: '/' },
       { text: '知识图谱', link: '/graph' },
       { text: '学习路线', link: '/notes/路线' },
+      { text: '我的学习', link: '/learning' },
+      { text: '面试复习', link: '/review' },
       { text: '学习主题', items: topicNavigation }
     ],
     sidebar,
     socialLinks: [{ icon: 'github', link: 'https://github.com/Like-Su/me' }],
-    search: { provider: 'local', options: { translations: { button: { buttonText: '搜索本站', buttonAriaLabel: '搜索本站文章' }, modal: { noResultsText: '没有找到相关内容', resetButtonTitle: '清空搜索', footer: { selectText: '选择', navigateText: '切换', closeText: '关闭' } } } } },
+    search: { provider: 'local', options: { detailedView: true, miniSearch: { options: { tokenize: (text: string) => [...new Intl.Segmenter('zh-CN', { granularity: 'word' }).segment(text)].filter(part => part.isWordLike).map(part => part.segment.toLowerCase()) } }, translations: { button: { buttonText: '搜索本站', buttonAriaLabel: '搜索本站文章' }, modal: { noResultsText: '没有找到相关内容', resetButtonTitle: '清空搜索', footer: { selectText: '选择', navigateText: '切换', closeText: '关闭' } } } } },
     outline: { label: '本页目录', level: [1, 3] },
     docFooter: { prev: '上一篇', next: '下一篇' },
     sidebarMenuLabel: '目录',

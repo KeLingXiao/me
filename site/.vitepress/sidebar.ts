@@ -1,5 +1,6 @@
 import type { DefaultTheme } from "vitepress";
 import { repositoryMenu } from "./repository-menu";
+import { topics as knowledgeTopics, topicUrl } from "./topics";
 
 type Item = DefaultTheme.SidebarItem;
 type Article = { text: string; link: string; source: string };
@@ -38,103 +39,7 @@ function collect(items: Item[]) {
 }
 collect(repositoryMenu);
 
-const topics = [
-  {
-    title: "算法与数据结构",
-    home: "/algorithms/",
-    roots: ["计算机基础/数据结构与算法/"],
-    sections: [
-      ["数据结构", /数组|链表|栈|队列|树|堆|复杂度/],
-      ["刷题实践", /LeetCode/i],
-    ],
-  },
-  {
-    title: "计算机基础",
-    home: "/network/",
-    roots: ["计算机基础/计算机网络/", "计算机基础/操作系统/"],
-    sections: [
-      ["网络协议与通信", /计算机网络\//],
-      ["操作系统", /操作系统\//],
-    ],
-  },
-  {
-    title: "前端开发",
-    home: "/frontend/",
-    roots: ["开发技术/前端/"],
-    sections: [
-      ["JavaScript 基础", /\/JS\//],
-      ["样式与类型系统", /\/CSS\/|\/TS\//],
-      ["Vue 原理与实践", /\/vue\//i],
-      ["React 原理与实践", /\/react\//i],
-      ["工程化", /工程化/],
-    ],
-  },
-  {
-    title: "语言与运行时",
-    home: "/languages/",
-    roots: ["编程语言/", "开发技术/Node.js/"],
-    sections: [
-      ["Node.js 运行机制", /Node\.js\//],
-      ["Python", /Python\//],
-      ["JavaScript 与 TypeScript", /JavaScript\/|TypeScript\//],
-      ["其他语言", /C\+\+\/|Java\/|Rust\//],
-    ],
-  },
-  {
-    title: "后端与架构",
-    home: "/backend/",
-    roots: ["开发技术/后端/", "开发技术/数据库/"],
-    sections: [
-      ["数据库与存储", /数据库\//],
-      ["部署与容器", /Docker\//],
-      ["并发与通信", /并发|消息队列/],
-    ],
-  },
-  {
-    title: "工程实践",
-    home: "/engineering/",
-    roots: ["工程能力/"],
-    sections: [
-      ["代码质量与模式入门", /代码质量|代码评判|\/[1-4]\./],
-      ["创建型模式", /单例|工厂|建造者|原型/],
-      ["结构型模式", /适配器|桥接|组合|装饰器|外观|享元|代理/],
-      [
-        "行为型模式",
-        /责任链|命令|解释器|迭代器|中介者|备忘录|观察者|状态|策略|模板方法|访问者/,
-      ],
-      ["部署与交付", /部署与交付\//],
-      ["测试与调试", /测试与调试\//],
-      ["业务与工程方案", /项目实践\//],
-    ],
-  },
-  {
-    title: "AI 应用开发",
-    home: "/ai/",
-    roots: ["AI应用/"],
-    sections: [
-      ["模型与 Agent 基础", /模型基础\/|基础调用方式|Agent开发\/README/],
-      ["工具、检索与记忆", /Tool&MCP|RAG|Memory/],
-      ["框架与实现", /LangChain|LangGraph|Mini-Agent/],
-      ["VibeCoding", /VibeCoding\//],
-    ],
-  },
-] satisfies {
-  title: string;
-  home: string;
-  roots: string[];
-  sections: [string, RegExp][];
-}[];
-
-for (const topic of topics) {
-  const landing =
-    articles.find((article) =>
-      topic.roots.some((root) => article.source === root + "README"),
-    ) ||
-    articles.find((article) =>
-      topic.roots.some((root) => article.source.startsWith(root)),
-    );
-  topic.home = landing?.link || "/";
-}
+const topics = knowledgeTopics.map(topic => ({ ...topic, home: topicUrl(topic.id), sections: topic.id === 'ai' ? [['模型与 Agent 基础', /模型基础\/|Agent开发\/README/], ['工具、检索与记忆', /Tool&MCP|RAG|Splitter|Loader|Memory/], ['Vibe Coding', /VibeCoding\//]] as [string, RegExp][] : [] as [string, RegExp][] }));
 export const topicNavigation = topics
   .filter((topic) => topic.home !== "/")
   .map((topic) => ({ text: topic.title, link: topic.home }));

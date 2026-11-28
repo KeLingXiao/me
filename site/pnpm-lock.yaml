@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      vue:
+        specifier: 3.5.46
+        version: 3.5.46(typescript@5.9.3)
       shiki:
         specifier: 2.5.0
         version: 2.5.0

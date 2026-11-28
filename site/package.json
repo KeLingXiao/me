@@ -8,6 +8,7 @@
     "docs:build": "vitepress build",
     "docs:preview": "vitepress preview",
     "docs:check": "node --experimental-strip-types scripts/check-content.mjs",
+    "docs:check-learning": "node --experimental-strip-types scripts/check-learning.mjs",
     "docs:verify": "node scripts/check-site.mjs",
     "docs:check-references": "node --experimental-strip-types scripts/check-reference-links.mjs"
   },
@@ -16,6 +17,7 @@
   "license": "ISC",
   "packageManager": "pnpm@10.34.5",
   "dependencies": {
+    "vue": "3.5.46",
     "shiki": "2.5.0",
     "typescript": "5.9.3",
     "vitepress": "^1.6.4"

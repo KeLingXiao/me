@@ -39,7 +39,7 @@ async function show(link: HTMLAnchorElement) {
   if (source) {
     const { data: codes } = await import('../code-sources.data.mts')
     const code = codes[source]
-    result = { kind: 'code', title: text || code?.name || '代码参考', summary: code ? `${code.language} · ${code.source.split('\n').length} 行 · 可编辑${['javascript', 'typescript'].includes(code.language) && url.searchParams.get('run') !== '0' ? ' · 可运行' : ''}` : '点击在当前文章旁查看代码。', detail: source, href: link.href, code: source, snippet: code?.source.trim().split('\n').slice(0, 6).join('\n').slice(0, 600), action: '在右侧打开代码' }
+    result = { kind: 'code', title: text || code?.name || '代码参考', summary: code ? `${code.language} · ${code.source.split('\n').length} 行 · 可编辑` : '点击在当前文章旁查看代码。', detail: source, href: link.href, code: source, snippet: code?.source.trim().split('\n').slice(0, 6).join('\n').slice(0, 600), action: '打开左侧编辑器' }
   } else if (!internal) {
     result = { kind: 'external', title: text || url.hostname, summary: '打开外部网站查看完整内容。', detail: url.hostname + decode(url.pathname).replace(/\/$/, ''), href: link.href, target: '_blank', action: '在新标签页打开' }
   } else {

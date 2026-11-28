@@ -29,7 +29,7 @@ async function highlight() {
     highlighted.value = engine.codeToHtml(props.modelValue + '\n', {
       lang: props.language, themes: { light: 'github-light', dark: 'github-dark' }
     })
-  } catch { warning.value = '高亮暂不可用，仍可编辑和运行。' }
+  } catch { warning.value = '高亮暂不可用，仍可编辑。' }
 }
 function sync(event: Event) {
   const textarea = event.target as HTMLTextAreaElement

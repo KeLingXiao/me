@@ -1,21 +1,18 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { computed, ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute, useData } from 'vitepress'
-import CodeRunner from './CodeRunner.vue'
 import HighlightedEditor from './HighlightedEditor.vue'
 import { codeReferenceFromUrl, type CodeSource } from '../links'
 const route = useRoute()
 const { site } = useData()
 const opened = ref(false)
 const entry = ref<CodeSource>()
-const sources = ref<Record<string, string>>({})
 const draft = ref('')
-const runnable = ref(false)
+const lineCount = computed(() => draft.value.split('\n').length)
 const loading = ref(false)
 const error = ref('')
 const copied = ref('复制代码')
 const panel = ref<HTMLElement>()
-const runner = ref<InstanceType<typeof CodeRunner>>()
 const sourceHref = ref('')
 let trigger: HTMLAnchorElement | null = null
 let serial = 0
@@ -40,7 +37,6 @@ async function open(url: URL, link?: HTMLAnchorElement, updateUrl = true) {
   entry.value = undefined
   loading.value = true
   error.value = ''
-  runnable.value = false
   copied.value = '复制代码'
   sourceHref.value = url.href
   opened.value = true
@@ -48,11 +44,10 @@ async function open(url: URL, link?: HTMLAnchorElement, updateUrl = true) {
   if (updateUrl) {
     const current = new URL(location.href)
     current.searchParams.set('code', source)
-    for (const name of ['run', 'symbol']) {
-      const value = url.searchParams.get(name)
-      if (value) current.searchParams.set(name, value)
-      else current.searchParams.delete(name)
-    }
+    current.searchParams.delete('run')
+    const symbol = url.searchParams.get('symbol')
+    if (symbol) current.searchParams.set('symbol', symbol)
+    else current.searchParams.delete('symbol')
     history.replaceState(history.state, '', current)
   }
   await nextTick()
@@ -64,8 +59,6 @@ async function open(url: URL, link?: HTMLAnchorElement, updateUrl = true) {
     if (!code) throw new Error('未找到这份源码，请检查文章中的代码路径。')
     entry.value = code
     draft.value = code.source
-    runnable.value = url.searchParams.get('run') !== '0' && ['javascript', 'typescript'].includes(code.language)
-    sources.value = { [code.language]: code.source }
     loading.value = false
     await nextTick()
     const symbol = url.searchParams.get('symbol')
@@ -97,13 +90,12 @@ function click(event: MouseEvent) {
 }
 async function copy() {
   try {
-    await navigator.clipboard.writeText(runnable.value ? runner.value?.getCode() || '' : draft.value)
+    await navigator.clipboard.writeText(draft.value)
     copied.value = '已复制'
   } catch { copied.value = '复制失败，请手动选择' }
 }
 function reset() {
-  if (runnable.value) runner.value?.reset()
-  else draft.value = entry.value?.source || ''
+  draft.value = entry.value?.source || ''
   copied.value = '复制代码'
 }
 function key(event: KeyboardEvent) {
@@ -132,58 +124,49 @@ onUnmounted(() => {
 <template>
   <aside v-if="opened" ref="panel" class="code-reader" role="region" aria-labelledby="code-reader-title" tabindex="-1">
     <header class="code-reader-header">
-      <div class="code-reader-heading"><span class="reference-icon" aria-hidden="true">{ }</span><div><span class="reference-eyebrow">代码参考</span><h2 id="code-reader-title">{{ entry?.name || '加载源码' }}</h2></div></div>
+      <div class="code-reader-heading"><span class="reference-icon" aria-hidden="true">{ }</span><h2 id="code-reader-title">{{ entry?.name || '加载源码' }}</h2></div>
       <button class="reference-button reference-close" @click="close()" aria-label="关闭代码面板" title="关闭 · Esc">×</button>
     </header>
-    <div v-if="entry" class="code-reader-meta"><span class="reference-path" :title="entry.path">{{ entry.path }}</span><span class="reference-badge">{{ entry.language }}</span><span class="reference-badge">{{ runnable ? '可编辑 · 可运行' : '可编辑' }}</span></div>
-    <nav v-if="entry" class="code-reader-actions" aria-label="代码工具"><span>修改不会写回仓库</span><button class="reference-button" @click="reset">恢复源码</button><button class="reference-button" @click="copy">{{ copied }}</button></nav>
+    <div v-if="entry" class="code-reader-toolbar">
+      <span class="reference-path" :title="entry.path">{{ entry.path }}</span>
+      <nav class="code-reader-actions" aria-label="代码工具"><button class="reference-button" @click="reset">恢复源码</button><button class="reference-button" @click="copy">{{ copied }}</button></nav>
+    </div>
     <div v-if="loading" class="code-reader-message" role="status">正在读取源码…</div>
     <div v-else-if="error" class="code-reader-message" role="alert"><p>{{ error }}</p><button class="reference-button" @click="open(new URL(sourceHref))">重试</button></div>
     <div v-else-if="entry" class="code-reader-body">
-      <CodeRunner v-if="runnable" ref="runner" :key="entry.path" :title="entry.path" :sources="sources" embedded />
-      <template v-else><p class="code-reader-hint">可直接编辑 · Tab 缩进</p><HighlightedEditor v-model="draft" :language="entry.language" /></template>
+      <HighlightedEditor :key="entry.path" v-model="draft" :language="entry.language" />
     </div>
+    <footer v-if="entry" class="code-reader-status"><span>{{ entry.language }} · {{ lineCount }} 行</span><span>Tab 缩进 · 修改不会写回仓库</span></footer>
   </aside>
 </template>
 <style>
-.code-reader{position:fixed;right:0;top:var(--vp-nav-height,64px);bottom:0;width:46%;z-index:40;background:var(--vp-c-bg);border-left:1px solid var(--vp-c-divider);display:flex;flex-direction:column;outline:none;min-width:0}
+.code-reader{position:fixed;left:0;top:var(--vp-nav-height,64px);bottom:0;width:46%;z-index:40;background:var(--vp-c-bg-alt);border-right:1px solid var(--vp-c-divider);display:flex;flex-direction:column;outline:none;min-width:0}
 .code-reader:focus-visible{outline:none}
-.code-reader-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 24px 14px}
-.code-reader-heading{display:flex;align-items:center;gap:12px;min-width:0}
-.code-reader-heading>div{min-width:0}.code-reader-heading .reference-icon{width:36px;height:36px;flex-shrink:0}
-.code-reader-heading h2{font-size:15px;font-weight:650;line-height:1.6;margin:2px 0 0;overflow-wrap:anywhere}
-.code-reader-meta{display:flex;align-items:center;gap:8px;padding:0 24px 18px;flex-wrap:wrap}
+.code-reader-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0;padding:0 12px 0 0;border-bottom:1px solid var(--vp-c-divider);background:var(--vp-c-bg-soft)}
+.code-reader-heading{display:flex;align-items:center;gap:8px;min-width:0;padding:10px 16px;border-top:2px solid var(--vp-c-brand-1);border-right:1px solid var(--vp-c-divider);background:var(--vp-c-bg-alt)}
+.code-reader-heading .reference-icon{width:24px;height:24px;flex-shrink:0}
+.code-reader-heading h2{font:500 13px/24px var(--vp-font-family-mono);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.code-reader-header .reference-close{flex-shrink:0;min-width:28px;min-height:28px;padding:2px;border-color:transparent;background:transparent;font-size:20px}
+.code-reader-toolbar{display:flex;align-items:center;gap:12px;flex-shrink:0;min-height:42px;padding:6px 12px 6px 16px;border-bottom:1px solid var(--vp-c-divider)}
 .reference-path{flex:1;min-width:100px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:11px/1.6 var(--vp-font-family-mono);color:var(--vp-c-text-3)}
-.code-reader-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:12px 24px;border-top:1px solid var(--vp-c-divider);border-bottom:1px solid var(--vp-c-divider);background:var(--vp-c-bg-soft)}
-.code-reader-actions>span{margin-right:auto;font-size:11px;color:var(--vp-c-text-3)}
-.code-reader-body{overflow:auto;flex:1;min-height:0;padding:20px 24px 32px;scrollbar-gutter:stable}
-.code-reader-body .code-lab{margin:0;border:0;border-radius:0;background:transparent}
-.code-reader-body .code-lab header{padding:0 0 14px;border:0;background:transparent}
-.code-reader-body .lab-code-field{margin:0 0 16px}
-.code-reader-body .code-lab label{margin:16px 0}
-.code-reader-body .lab-input-details{margin:0 0 14px;border:1px solid var(--vp-c-divider);border-radius:4px;padding:10px 12px}
-.code-reader-body .lab-input-details summary{cursor:pointer;font-size:12px;color:var(--vp-c-text-2)}
-.code-reader-body .lab-input-details summary span{margin-left:8px;color:var(--vp-c-text-3);font-size:11px}
-.code-reader-body .lab-input-details label{margin-bottom:0}
-.code-reader-body .lab-actions{padding:0 0 16px;gap:8px}
-.code-reader-body .lab-actions button{border-radius:4px}
-.code-reader-body .lab-output{border:1px solid var(--vp-c-divider);border-radius:4px}
-.code-reader-body .code-lab footer{border:0;padding:12px 0 0}
-.code-reader-body .highlight-editor{height:clamp(240px,38vh,440px);border-radius:4px;overflow:hidden}
-.code-reader-body .lab-draft{font-size:11px;color:var(--vp-c-text-3);line-height:1.7;margin-bottom:14px}
-.code-reader-hint{font-size:11px;color:var(--vp-c-text-3);margin:0 0 10px}
+.code-reader-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.code-reader-actions .reference-button{min-height:26px;padding:3px 8px;font-size:11px}
+.code-reader-body{display:flex;flex-direction:column;overflow:hidden;flex:1;min-height:0}
+.code-reader-body .highlight-editor{flex:1;height:auto;min-height:0;border:0;border-radius:0;overflow:hidden}
+.code-reader-body>small{flex-shrink:0;padding:4px 16px;font-size:11px;color:var(--vp-c-text-2)}
+.code-reader-status{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0;flex-wrap:wrap;padding:5px 12px;border-top:1px solid var(--vp-c-divider);background:var(--vp-c-bg-soft);font-size:10px;line-height:1.6;color:var(--vp-c-text-2)}
 .code-reader-message{padding:32px 24px;font-size:13px;color:var(--vp-c-text-2);line-height:1.8}
 .code-reader-message button{margin-top:12px}
 @media(min-width:960px){
   .code-panel-open .reader-shell .VPSidebar{display:none!important}
-  .code-panel-open .reader-shell .VPContent,.code-panel-open .reader-shell .VPContent.has-sidebar{width:54%;margin-left:0;margin-right:46%;padding-left:0;padding-right:0;transition:none}
+  .code-panel-open .reader-shell .VPContent,.code-panel-open .reader-shell .VPContent.has-sidebar{width:54%;margin-left:46%;margin-right:0;padding-left:0;padding-right:0;transition:none}
   .code-panel-open .reader-shell .VPDoc .aside{display:none}
   .code-panel-open .reader-shell .VPDoc{padding:32px clamp(24px,3vw,56px) 80px}
   .code-panel-open .reader-shell .VPDoc .container{display:block;width:100%;max-width:none;margin:0}
   .code-panel-open .reader-shell .VPDoc .content{width:100%;min-width:0;max-width:none;padding:0;margin:0}
   .code-panel-open .reader-shell .VPDoc .content-container{width:100%;max-width:none!important;margin:0}
   .code-panel-open .reader-shell .sidebar-toggle{display:none}
-  .code-panel-open .reader-shell .reader-top{right:calc(46vw + 24px)}
 }
-@media(max-width:959px){.code-reader{top:18dvh;width:100%;border-top:1px solid var(--vp-c-divider);border-radius:14px 14px 0 0;z-index:60;box-shadow:0 -12px 40px #0002}.code-reader-header{padding:18px 18px 12px}.code-reader-meta{padding:0 18px 14px}.code-reader-actions{padding:10px 18px}.code-reader-actions>span{display:none}.code-reader-body{padding:18px}.code-reader-body .highlight-editor{height:280px}}
+@media(max-width:959px){.code-reader{top:18dvh;width:100%;border-right:0;border-top:1px solid var(--vp-c-divider);z-index:60;box-shadow:0 -12px 40px #0002}}
+@media(max-width:479px){.code-reader-toolbar{flex-wrap:wrap;gap:6px}.code-reader-toolbar .reference-path{flex-basis:100%}.code-reader-actions{margin-left:auto}}
 </style>

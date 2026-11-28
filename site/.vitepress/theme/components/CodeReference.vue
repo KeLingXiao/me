@@ -13,10 +13,79 @@ const loading = ref(false)
 const error = ref('')
 const copied = ref('复制代码')
 const panel = ref<HTMLElement>()
+const resizeHandle = ref<HTMLElement>()
+const panelWidth = ref(46)
+const minPanelWidth = ref(25)
+const maxPanelWidth = ref(75)
+const resizing = ref(false)
+const widthStorageKey = 'code-panel-width-v1'
 const sourceHref = ref('')
 let trigger: HTMLAnchorElement | null = null
 let serial = 0
+let resizePointer: number | undefined
+let resizeOffset = 0
+
+function applyPanelWidth(value: number) {
+  panelWidth.value = Math.max(minPanelWidth.value, Math.min(maxPanelWidth.value, value))
+  document.documentElement.style.setProperty('--code-panel-width', `${panelWidth.value}%`)
+}
+function savePanelWidth() {
+  try { localStorage.setItem(widthStorageKey, String(panelWidth.value)) } catch {}
+}
+function stopResize() {
+  if (resizePointer === undefined) return
+  const pointer = resizePointer
+  resizePointer = undefined
+  resizing.value = false
+  document.documentElement.classList.remove('code-panel-resizing')
+  if (resizeHandle.value?.hasPointerCapture(pointer)) resizeHandle.value.releasePointerCapture(pointer)
+  savePanelWidth()
+}
+function syncPanelWidth() {
+  stopResize()
+  const viewport = document.documentElement.clientWidth
+  if (viewport < 960) return
+  minPanelWidth.value = Math.max(25, 320 / viewport * 100)
+  maxPanelWidth.value = Math.min(75, 100 - 360 / viewport * 100)
+  applyPanelWidth(panelWidth.value)
+}
+function startResize(event: PointerEvent) {
+  if (!event.isPrimary || event.button !== 0 || resizePointer !== undefined || document.documentElement.clientWidth < 960 || !panel.value || !resizeHandle.value) return
+  event.preventDefault()
+  resizeHandle.value.focus({ preventScroll: true })
+  resizeOffset = event.clientX - panel.value.getBoundingClientRect().left
+  resizeHandle.value.setPointerCapture(event.pointerId)
+  resizePointer = event.pointerId
+  resizing.value = true
+  document.documentElement.classList.add('code-panel-resizing')
+}
+function moveResize(event: PointerEvent) {
+  if (event.pointerId !== resizePointer) return
+  event.preventDefault()
+  const viewport = document.documentElement.clientWidth
+  applyPanelWidth((viewport - event.clientX + resizeOffset) / viewport * 100)
+}
+function endResize(event: PointerEvent) {
+  if (event.pointerId === resizePointer) stopResize()
+}
+function resetPanelWidth() { applyPanelWidth(46); savePanelWidth() }
+function resizeKeyboard(event: KeyboardEvent) {
+  const step = event.shiftKey ? 5 : 1
+  let value: number
+  switch (event.key) {
+    case 'ArrowLeft': value = panelWidth.value + step; break
+    case 'ArrowRight': value = panelWidth.value - step; break
+    case 'Home': value = minPanelWidth.value; break
+    case 'End': value = maxPanelWidth.value; break
+    case 'Enter': value = 46; break
+    default: return
+  }
+  event.preventDefault()
+  applyPanelWidth(value)
+  savePanelWidth()
+}
 function close(restoreFocus = true, updateUrl = true) {
+  stopResize()
   serial++
   opened.value = false
   document.documentElement.classList.remove('code-panel-open')
@@ -109,9 +178,16 @@ function syncUrl() {
 watch(() => route.path, () => { close(false, false); nextTick(syncUrl) })
 watch(draft, () => { copied.value = '复制代码' })
 onMounted(() => {
+  try {
+    const stored = Number(localStorage.getItem(widthStorageKey))
+    if (Number.isFinite(stored) && stored >= 25 && stored <= 75) panelWidth.value = stored
+  } catch {}
+  syncPanelWidth()
   document.addEventListener('click', click, true)
   document.addEventListener('keydown', key, true)
   window.addEventListener('popstate', syncUrl)
+  window.addEventListener('resize', syncPanelWidth)
+  window.addEventListener('blur', stopResize)
   syncUrl()
 })
 onUnmounted(() => {
@@ -119,10 +195,35 @@ onUnmounted(() => {
   document.removeEventListener('click', click, true)
   document.removeEventListener('keydown', key, true)
   window.removeEventListener('popstate', syncUrl)
+  window.removeEventListener('resize', syncPanelWidth)
+  window.removeEventListener('blur', stopResize)
+  document.documentElement.style.removeProperty('--code-panel-width')
 })
 </script>
 <template>
-  <aside v-if="opened" ref="panel" class="code-reader" role="region" aria-labelledby="code-reader-title" tabindex="-1">
+  <aside v-if="opened" id="code-reader-panel" ref="panel" class="code-reader" role="region" aria-labelledby="code-reader-title" tabindex="-1">
+    <div
+      ref="resizeHandle"
+      class="code-reader-resizer"
+      :class="{ 'is-resizing': resizing }"
+      role="separator"
+      aria-label="调整编辑器与文章宽度"
+      aria-orientation="vertical"
+      aria-controls="code-reader-panel"
+      :aria-valuemin="Math.round(minPanelWidth)"
+      :aria-valuemax="Math.round(maxPanelWidth)"
+      :aria-valuenow="Math.round(panelWidth)"
+      :aria-valuetext="`编辑器宽度 ${Math.round(panelWidth)}%`"
+      tabindex="0"
+      title="左右拖动调整宽度 · 方向键微调 · 双击或 Enter 恢复默认"
+      @pointerdown="startResize"
+      @pointermove="moveResize"
+      @pointerup="endResize"
+      @pointercancel="endResize"
+      @lostpointercapture="endResize"
+      @keydown="resizeKeyboard"
+      @dblclick="resetPanelWidth"
+    />
     <header class="code-reader-header">
       <div class="code-reader-heading"><span class="reference-icon" aria-hidden="true">{ }</span><h2 id="code-reader-title">{{ entry?.name || '加载源码' }}</h2></div>
       <button class="reference-button reference-close" @click="close()" aria-label="关闭代码面板" title="关闭 · Esc">×</button>
@@ -140,8 +241,15 @@ onUnmounted(() => {
   </aside>
 </template>
 <style>
-.code-reader{position:fixed;left:0;top:var(--vp-nav-height,64px);bottom:0;width:46%;z-index:40;background:var(--vp-c-bg-alt);border-right:1px solid var(--vp-c-divider);display:flex;flex-direction:column;outline:none;min-width:0}
+.code-reader{position:fixed;right:0;top:var(--vp-nav-height,64px);bottom:0;width:var(--code-panel-width,46%);z-index:40;background:var(--vp-c-bg-alt);border-left:1px solid var(--vp-c-divider);display:flex;flex-direction:column;outline:none;min-width:0}
 .code-reader:focus-visible{outline:none}
+.code-reader-resizer{position:absolute;left:-5px;top:0;bottom:0;width:10px;z-index:1;cursor:col-resize;touch-action:none;outline:none}
+.code-reader-resizer::before{content:'';position:absolute;left:4px;top:0;bottom:0;width:2px;background:transparent;transition:background .15s}
+.code-reader-resizer::after{content:'';position:absolute;left:2px;top:50%;width:6px;height:32px;transform:translateY(-50%);border-radius:3px;background:var(--vp-c-text-3);opacity:.5;transition:background .15s,opacity .15s}
+.code-reader-resizer:hover::before,.code-reader-resizer:focus-visible::before,.code-reader-resizer.is-resizing::before{background:var(--vp-c-brand-1)}
+.code-reader-resizer:hover::after,.code-reader-resizer:focus-visible::after,.code-reader-resizer.is-resizing::after{background:var(--vp-c-brand-1);opacity:1}
+.code-panel-resizing,.code-panel-resizing *{cursor:col-resize!important;user-select:none!important}
+.code-panel-resizing iframe{pointer-events:none}
 .code-reader-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0;padding:0 12px 0 0;border-bottom:1px solid var(--vp-c-divider);background:var(--vp-c-bg-soft)}
 .code-reader-heading{display:flex;align-items:center;gap:8px;min-width:0;padding:10px 16px;border-top:2px solid var(--vp-c-brand-1);border-right:1px solid var(--vp-c-divider);background:var(--vp-c-bg-alt)}
 .code-reader-heading .reference-icon{width:24px;height:24px;flex-shrink:0}
@@ -158,15 +266,16 @@ onUnmounted(() => {
 .code-reader-message{padding:32px 24px;font-size:13px;color:var(--vp-c-text-2);line-height:1.8}
 .code-reader-message button{margin-top:12px}
 @media(min-width:960px){
-  .code-panel-open .reader-shell .VPSidebar{display:none!important}
-  .code-panel-open .reader-shell .VPContent,.code-panel-open .reader-shell .VPContent.has-sidebar{width:54%;margin-left:46%;margin-right:0;padding-left:0;padding-right:0;transition:none}
+  .code-panel-open .reader-shell .VPSidebar,.code-panel-open .reader-shell .sidebar-resizer{display:none!important}
+  .code-panel-open .reader-shell .VPContent,.code-panel-open .reader-shell .VPContent.has-sidebar{width:calc(100% - var(--code-panel-width,46%));margin-left:0;margin-right:var(--code-panel-width,46%);padding-left:0;padding-right:0;transition:none}
   .code-panel-open .reader-shell .VPDoc .aside{display:none}
   .code-panel-open .reader-shell .VPDoc{padding:32px clamp(24px,3vw,56px) 80px}
   .code-panel-open .reader-shell .VPDoc .container{display:block;width:100%;max-width:none;margin:0}
   .code-panel-open .reader-shell .VPDoc .content{width:100%;min-width:0;max-width:none;padding:0;margin:0}
   .code-panel-open .reader-shell .VPDoc .content-container{width:100%;max-width:none!important;margin:0}
   .code-panel-open .reader-shell .sidebar-toggle{display:none}
+  .code-panel-open .reader-shell .reader-top{right:calc(var(--code-panel-width,46%) + 24px)}
 }
-@media(max-width:959px){.code-reader{top:18dvh;width:100%;border-right:0;border-top:1px solid var(--vp-c-divider);z-index:60;box-shadow:0 -12px 40px #0002}}
+@media(max-width:959px){.code-reader{top:18dvh;width:100%;border-left:0;border-top:1px solid var(--vp-c-divider);z-index:60;box-shadow:0 -12px 40px #0002}.code-reader-resizer{display:none}}
 @media(max-width:479px){.code-reader-toolbar{flex-wrap:wrap;gap:6px}.code-reader-toolbar .reference-path{flex-basis:100%}.code-reader-actions{margin-left:auto}}
 </style>

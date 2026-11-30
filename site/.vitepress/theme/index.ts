@@ -9,6 +9,7 @@ export default {
   extends: DefaultTheme,
   Layout,
   enhanceApp({ app }) {
+    app.component('MermaidDiagram', defineAsyncComponent(() => import('./components/MermaidDiagram.vue')))
     app.component('CodeRunner', CodeRunner)
     app.component('KnowledgeGraph', defineAsyncComponent(() => import('./components/KnowledgeGraph.vue')))
     app.component('LearningHome', defineAsyncComponent(() => import('./components/LearningHome.vue')))

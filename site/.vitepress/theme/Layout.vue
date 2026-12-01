@@ -10,9 +10,11 @@ import { topicFor, topicUrl } from '../topics'
 import { articlePath, loadLearning, useLearning } from './learning'
 import SidebarEnhancements from './components/SidebarEnhancements.vue'
 import CodeBlockTools from './components/CodeBlockTools.vue'
+import { useAppearanceTransition } from './appearance'
 const ArticleRelations = defineAsyncComponent(() => import('./components/ArticleRelations.vue'))
 
-const { page } = useData()
+const { page, isDark } = useData()
+useAppearanceTransition(isDark)
 const route = useRoute()
 const size = ref(16)
 const focus = ref(false)

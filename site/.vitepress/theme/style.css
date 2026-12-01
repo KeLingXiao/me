@@ -1,4 +1,8 @@
 /* CS 通关 · 留白与雾蓝 */
+.appearance-transition::view-transition-old(root),
+.appearance-transition::view-transition-new(root) { animation:none; mix-blend-mode:normal; }
+.appearance-transition::view-transition-old(root) { z-index:1; }
+.appearance-transition::view-transition-new(root) { z-index:2; }
 :root {
   --vp-c-brand-1: #365f99;
   --vp-c-brand-2: #436fa8;

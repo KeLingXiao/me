@@ -153,7 +153,7 @@ onBeforeUnmount(() => {
       <div class="md-tools"><button v-if="sourceDirection" type="button" :disabled="!svg || loading" @click="direction = horizontal ? 'TB' : 'LR'">{{ horizontal ? '纵向布局' : '横向布局' }}</button><button type="button" :disabled="!svg || loading" @click="fit">适应画布</button><button type="button" :disabled="!svg || loading" @click="download">下载 SVG</button><button type="button" :disabled="!svg || loading" @click="fullscreen">全屏</button></div>
     </div>
     <div ref="canvas" class="md-canvas" :style="{ height: fullScreen ? undefined : `${canvasHeight}px` }">
-      <div ref="viewport" class="md-viewport" :class="{ 'is-dragging': dragging }" tabindex="0" aria-label="图表画布，可滚动查看，拖动平移，Ctrl 或 Command 加滚轮缩放" @wheel="wheel" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @lostpointercapture="up" @click="canvasClick" @dblclick="event => { if (!(event.target as Element).closest('button, .md-node')) fit() }" @keydown="keyboard">
+      <div ref="viewport" class="md-viewport" :class="{ 'is-dragging': dragging }" tabindex="0" aria-label="图表画布，拖动查看完整图表，Ctrl 或 Command 加滚轮缩放" @wheel="wheel" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @lostpointercapture="up" @click="canvasClick" @dblclick="event => { if (!(event.target as Element).closest('button, .md-node')) fit() }" @keydown="keyboard">
         <div class="md-position" :style="{ width: `${contentWidth}px`, height: `${contentHeight}px` }"><div ref="graphFrame" class="md-graph-frame" :style="{ width: `${naturalSize.width * scale}px`, height: `${naturalSize.height * scale}px` }"><div ref="graph" class="md-graph" :style="{ transform: `scale(${scale})` }" role="group" aria-label="可交互 Mermaid 图表" v-html="svg" /></div></div>
       </div>
       <div class="md-phase">{{ playback.phase || 'Mermaid 图表' }}</div>
@@ -161,7 +161,7 @@ onBeforeUnmount(() => {
       <button v-if="fullScreen" type="button" class="md-exit" @click="fullscreen">退出全屏</button>
       <div class="md-zoom" aria-label="画布缩放"><button type="button" aria-label="缩小图表" @click="zoom(scale / 1.2)">−</button><button type="button" aria-label="恢复图表大小" @click="fit">{{ percent }}%</button><button type="button" aria-label="放大图表" @click="zoom(scale * 1.2)">+</button></div>
     </div>
-    <div class="md-hint"><span v-if="needsScroll">滚动查看完整图表 · </span>拖动平移 · Ctrl/⌘ + 滚轮缩放<span v-if="playback.total"> · 光点仅示意连接方向</span></div>
+    <div class="md-hint">{{ needsScroll ? '拖拽查看完整图表' : '拖动平移' }} · Ctrl/⌘ + 滚轮缩放<span v-if="playback.total"> · 光点仅示意连接方向</span></div>
     <p v-if="error && svg" class="md-description" role="status">{{ error }}</p>
     <div v-if="playback.selected" class="md-selection"><strong>{{ playback.selected }}</strong><span v-for="connection in playback.connections" :key="connection">{{ connection }}</span></div>
     <details :open="!!error"><summary>查看图表源码</summary><pre><code>{{ source }}</code></pre></details>

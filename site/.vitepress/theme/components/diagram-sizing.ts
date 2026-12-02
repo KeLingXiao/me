@@ -18,8 +18,10 @@ export function measureDiagram(svg: SVGSVGElement): DiagramSize {
 
 export function readableDiagramLayout(size: DiagramSize, availableWidth: number) {
   const widthFit = Math.max(1, availableWidth - 48) / size.width
-  // Prefer readable labels over shrinking a large diagram to fit a fixed box.
-  const minimumScale = 14 / size.smallestText
-  const scale = Math.max(minimumScale, Math.min(1.2, widthFit))
+  // Fit ordinary diagrams completely; only exceptionally wide diagrams need panning.
+  // A hard 14px floor cropped normal flowcharts even when a small reduction was readable.
+  const fitted = Math.min(1.2, widthFit)
+  const readableFloor = availableWidth < 640 ? 12 : 10
+  const scale = fitted * size.smallestText >= readableFloor ? fitted : readableFloor / size.smallestText
   return { scale, height: Math.max(240, Math.min(1600, Math.ceil(size.height * scale + 96))) }
 }

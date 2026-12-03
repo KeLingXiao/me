@@ -60,6 +60,13 @@
 .VPSidebarItem .link > .text { padding-left: 12px; padding-right: 8px; }
 .VPSidebarItem.is-active > .item > .link { box-shadow: none; background: var(--vp-c-brand-soft); }
 .VPNavBarSearch .DocSearch-Button { border: 1px solid var(--vp-c-divider); border-radius: 3px; }
+/* Keep all navigation entries reachable on tablets without horizontal overflow. */
+@media (min-width: 768px) and (max-width: 959px) {
+  .VPNavBarSearch { padding-left: 16px; }
+  .VPNavBarSearch .DocSearch-Button-Placeholder,
+  .VPNavBarSearch .DocSearch-Button-Keys { display: none; }
+  .VPNavBarSearch .DocSearch-Button { width: 44px; min-width: 44px; height: 44px; justify-content: center; padding: 0; }
+}
 
 /* 正文：统一无衬线字体与阅读留白 */
 .vp-doc { font-size: 16px; }

@@ -187,6 +187,7 @@ function label(n: Node) {
   <main class="knowledge-graph">
     <header>
       <div>
+        <span class="eyebrow">探索知识之间的联系</span>
         <h1>知识图谱</h1>
         <p>{{ nodes.length }} 篇文章 · {{ data.edges.length }} 条链接</p>
       </div>
@@ -198,7 +199,7 @@ function label(n: Node) {
       />
     </header>
     <div class="graph-filters"><label>知识方向 <select v-model="category"><option value="">全部方向</option><option v-for="topic in topics" :key="topic.id" :value="topic.id">{{ topic.title }}</option></select></label><label><input v-model="isolated" type="checkbox" /> 仅看未关联文章</label><label><input v-model="local" type="checkbox" :disabled="!selected" /> 当前文章局部图谱</label><span role="status">显示 {{ visibleNodes.length }} 篇 · {{ visibleEdges.length }} 条关联</span></div>
-    <p class="graph-legend">实线：文章引用 · 虚线：学习路线中的先后建议</p>
+    <div class="graph-legend"><span><i></i>文章引用</span><span><i class="dashed"></i>学习路线建议</span><span>节点越大，关联越多</span></div>
     <div class="graph-workspace">
       <section class="graph-stage" aria-label="知识关系图">
         <div class="graph-controls">
@@ -269,7 +270,7 @@ function label(n: Node) {
           ><small>{{ active.group }}</small>
           <h2>{{ active.title }}</h2>
           <p>{{ details?.summary }}</p><p>{{ entry(active.url)?.status === 'done' ? '已掌握' : entry(active.url) ? '学习中' : '未学习' }} · 约 {{ details?.minutes || 1 }} 分钟</p>
-          <a class="graph-read" :href="withBase(active.url)">阅读文章 ↗</a>
+          <a class="graph-read primary-action" :href="withBase(active.url)">阅读文章 ↗</a>
           <template v-if="prerequisites.length"><h3>路线建议先学</h3><button v-for="n in prerequisites" :key="n.id" @click="selected = n.id">{{ n.title }}</button></template>
           <template v-if="incoming.length"><h3>引用了本文</h3><button v-for="n in incoming" :key="n.id" @click="selected = n.id">{{ n.title }}</button></template>
           <h3>
@@ -305,9 +306,9 @@ function label(n: Node) {
 </template>
 <style scoped>
 .knowledge-graph {
-  max-width: 1480px;
+  max-width: 1160px;
   margin: auto;
-  padding: 40px 32px;
+  padding: 56px 40px 32px;
 }
 .knowledge-graph header {
   display: flex;
@@ -317,9 +318,11 @@ function label(n: Node) {
   margin-bottom: 28px;
 }
 h1 {
-  font-size: 26px;
+  font-size: clamp(30px, 4vw, 44px);
+  line-height: 1.35;
+  margin: 14px 0 18px;
   font-weight: 650;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.035em;
 }
 header p,
 aside p {
@@ -330,14 +333,19 @@ aside p {
 header input {
   border: 1px solid var(--vp-c-divider);
   padding: 9px 12px;
-  border-radius: 5px;
+  border-radius: 6px;
+  min-height: 42px;
+  background: var(--vp-c-bg);
+  color: var(--vp-c-text-1);
   width: 230px;
   font-size: 13px;
 }
 .graph-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 270px;
-  border-top: 1px solid var(--vp-c-divider);
+  grid-template-columns: minmax(0, 1fr) 280px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  overflow: hidden;
 }
 .graph-stage {
   position: relative;
@@ -347,7 +355,9 @@ header input {
 svg {
   width: 100%;
   height: calc(100dvh - 260px);
-  min-height: 600px;
+  min-height: 460px;
+  max-height: 720px;
+  display: block;
   touch-action: none;
   cursor: grab;
 }
@@ -387,7 +397,8 @@ text {
 }
 .graph-controls button {
   font-size: 12px;
-  padding: 4px 10px;
+  padding: 8px 12px;
+  min-height: 36px;
   border: 1px solid var(--vp-c-divider);
   background: var(--vp-c-bg);
   border-radius: 4px;
@@ -429,7 +440,9 @@ aside button {
   justify-content: space-between;
   gap: 12px;
   width: 100%;
-  padding: 10px 0;
+  padding: 10px 8px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
   border-bottom: 1px solid var(--vp-c-divider);
   text-align: left;
   font-size: 12px;
@@ -439,8 +452,10 @@ aside button:hover,
 .graph-read {
   color: var(--vp-c-brand-1);
 }
+aside button:hover { background: var(--vp-c-brand-soft); }
 .graph-read {
-  font-size: 13px;
+  font-size: 14px;
+  margin-top: 16px;
 }
 @media (max-width: 760px) {
   .knowledge-graph {
@@ -506,5 +521,23 @@ text {
 [data-node]:focus-visible .node-dot {
   stroke: var(--vp-c-brand-1);
   stroke-width: 3;
+}
+.graph-filters { padding: 16px; background: var(--vp-c-bg-alt); border: 1px solid var(--vp-c-divider); border-radius: 8px; gap: 12px 20px; }
+.graph-filters select { min-height: 42px; border-radius: 6px; color: var(--vp-c-text-1); }
+.graph-filters label:has(input:disabled) { color: var(--vp-c-text-3); }
+.graph-filters > span { margin-left: auto; font-size: 12px; }
+.graph-legend { display: flex; flex-wrap: wrap; gap: 12px 24px; font-size: 12px; }
+.graph-legend span { display: inline-flex; align-items: center; gap: 8px; }
+.graph-legend i { width: 24px; border-top: 2px solid var(--vp-c-text-3); }
+.graph-legend i.dashed { border-top-style: dashed; }
+.graph-stage { background: var(--vp-c-bg-alt); }
+.graph-controls button:hover { background: var(--vp-c-brand-soft); color: var(--vp-c-brand-1); border-color: var(--vp-c-brand-1); }
+aside { background: var(--vp-c-bg); scrollbar-width: thin; }
+aside small { color: var(--vp-c-brand-1); }
+@media (max-width: 760px) {
+  .graph-filters { align-items: flex-start; flex-direction: column; }
+  .graph-filters > span { margin-left: 0; }
+  .graph-help { position: static; padding: 0 16px; line-height: 1.8; }
+  .graph-stage { padding-bottom: 12px; }
 }
 </style>

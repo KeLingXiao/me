@@ -19,6 +19,6 @@ export const roadmaps: { id: string; title: string; description: string; stages:
     { title: '文档处理', goal: '把原始资料转换成可检索的文本片段。', prerequisites: '文本和文件处理基础', task: '对同一文档尝试两种分块策略，比较上下文完整性。', criteria: '能解释 Loader、Splitter、chunk size 与 overlap。', sources: ['AI应用/Agent开发/Splitter & Loader'] },
     { title: '检索增强生成', goal: '串联检索、上下文组织与答案生成。', prerequisites: '文档处理与模型调用', task: '用自己的笔记构建一个小型检索问答实验。', criteria: '能定位文档处理、召回或生成环节的问题。', sources: ['AI应用/Agent开发/RAG'] },
     { title: '记忆管理', goal: '理解短期与长期记忆对上下文的作用。', prerequisites: '工具调用与 RAG', task: '为多轮对话设计记忆保留和清理策略。', criteria: '能解释历史消息、检索资料与长期记忆的区别。', sources: ['AI应用/Agent开发/Memory'] },
-    { title: '工程实践', goal: '把代码阅读和验证流程融入 AI 辅助开发。', prerequisites: '完成一个基础 Agent 实验', task: '为实验补充失败案例、运行记录和人工检查步骤。', criteria: '能独立复现一次失败并验证修正结果。', sources: ['AI应用/VibeCoding/2.技巧篇', 'AI应用/VibeCoding/1.VibeCoding'] },
+    { title: '工程实践', goal: '把代码阅读和验证流程融入 AI 辅助开发。', prerequisites: '完成一个基础 Agent 实验', task: '为实验补充失败案例、运行记录和人工检查步骤。', criteria: '能独立复现一次失败并验证修正结果。', sources: ['AI应用/VibeCoding/2.技巧篇', 'AI应用/VibeCoding/1.VibeCoding-SDD'] },
   ] },
 ]

@@ -73,7 +73,7 @@ onMounted(loadLearning)
 }
 @media (max-width: 374px) { .learning-home .page-actions { gap: 12px; } .learning-home .primary-action { padding-inline: 12px; } }
 /* A quiet centered opening, with motion grounded below the reading area. */
-.learning-home .learning-hero { position:relative; isolation:isolate; display:flex; justify-content:center; align-items:flex-start; min-height:820px; padding:56px 0 500px; overflow:hidden; }
+.learning-home .learning-hero { position:relative; isolation:isolate; display:flex; justify-content:center; align-items:flex-start; min-height:820px; padding:56px 0 500px; overflow:visible; }
 .home-introduction { position:relative; z-index:1; width:min(100%,680px); padding:12px 20px; text-align:center; }
 .learning-home .learning-hero h1 { font-size:clamp(32px,3.6vw,48px); font-weight:600; line-height:1.4; margin:0 0 22px; letter-spacing:-.035em; text-wrap:balance; }
 .home-description { font-size:17px; line-height:1.8; }

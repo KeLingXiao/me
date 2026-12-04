@@ -110,7 +110,7 @@ function patch(newNode) {
 
 Vue 的设计是 ==组件级 watcher/effect== 每个组件都属一个 watcher/effect 没有采用一个属性对应一个 watcher/effect 因为这样设计可以有效减少 watcher/effect 的数量 降低性能损耗. 由于没有每个属性都有对应的 `watcher/effect` 所以需要 DOMDiff 来进行 差异检测 最后 组件进行更新
 
-## Vue2/3 响应式的理解
+## Vue2/3响应式的理解
 
 响应式数据概念: 增加/修改/取值/删除 的时候 都可以通知框架 做了是什么操作
 
@@ -132,7 +132,121 @@ Proxy 无需重写属性 而是 增加一层代理, 是对象级的劫持 所以
 
 ## Vue2 如何 监听数组改变呢?
 
+1. Vue2 为何不选择 Object.defineProperty
+
+Vue2 对数组的劫持并不是通过 `Object.defineProerty` 而是通过 原型链 + 方法重写 实现的 **函数劫持**
+
+不使用 `Object.defineProperty` 劫持的原因有下面几个
+
+- 需要遍历数组元素为每个下标 设置 getter/setter 性能开销大 在我们之前讲的 [该API是一个属性级别的 API](./Vue2-3.md#Vue2/3响应式的理解)
+- 无法监听新增属性
+- 无法监听 length 属性(修改数组长度操作, 因为 length 不可配置)
+
+因此Vue2选择重写数组一下几个方法 这也叫做 变异方法/函数劫持, 为何是这些方法呢? 因为这些方法是 非纯函数 你可以理解为 都会操作原数组
+
+```text
+push
+pop
+shift
+unshift
+splice
+sort
+reverse
+```
+
+2. 实现方案
+
+- 函数劫持如何实现
+  首先我们先看看一个最简单的劫持函数如何实现, 看到下面是不是觉得很简单 就是 重写函数 在调用原来的函数, 你可以在其前后来实现其他逻辑
+
+```ts
+// 最简单的函数劫持, 类似 AOP
+// 保存原 引用
+const originalLog = console.log;
+
+// 重写
+console.log = function (...args) {
+  // 增加想要增加的逻辑
+  // 最后调用原引用
+  originalLog.call(this, "[LOG]", ...args);
+};
+
+console.log("Hello Vue");
+```
+
+- 实现 数组函数劫持
+  接下来我们将函数劫持思想带入上面了来 如果实在原型链上我们是不是 只要重写原型链对应的方法即可
+
+你会发现一个问题就是 **污染了 Array 原型上 的 push 我并不是所有数据都想要劫持呢? 如果引入微前端 技术栈使用不同呢? 这些都是需要解决的问题**
+
+```js
+const originPush = Array.prototype.push
+
+Array.prototype.push = function() {...}
+```
+
+如何才可以解决该问题呢? 那我们就根据原型链查找规则来解决
+
+下面是完整代码 包含测试用例
+
+[Vue2-Function-Hijacking](../../../../code/vue/1.Responsive/vue2-functionReactiveExample.js)
+
+官方源码:
+
+- [array.ts](https://github.com/vuejs/vue/blob/v2.7.16/src/core/observer/array.ts)
+- [Observer](https://github.com/vuejs/vue/blob/v2.7.16/src/core/observer/index.ts)
+
+这边我们就实现一个 核心代码即可
+
+```js
+// 创建一个对象 原型指向 Array.prototype, 这就避免了 直接修改原型 而污染 全局的 Array.prototype
+const arrayMethods = Object.create(Array.prototype);
+
+// 重写数组方法
+const OVERWRITE_METHODS = [
+  "push",
+  "pop",
+  "unshift",
+  "shift",
+  "sort",
+  "reverse",
+  "splice",
+];
+
+OVERWRITE_METHODS.forEach((method) => {
+  // 获取 源方法
+  const original = Array.prototype[method];
+  // 当然这是一种做法
+  Object.defineProperty(arrayMethods, method, {
+    enumerable: false,
+    configurable: true,
+    writable: true,
+    value: function (...args) {
+      const result = original.apply(this, args);
+
+      console.log(`Array changed: ${method}`);
+
+      return result;
+    },
+  });
+});
+
+// 原版代码是使用该方案来实现的
+// 这也是一种做法
+OVERWRITE_METHODS.forEach((method) => {
+  // 获取 源方法
+  const original = Array.prototype[method];
+  arrayMethods[method] = function (...args) {
+    const result = original.apply(this, args);
+    console.log(`Array changed: ${method}`);
+    return result;
+  };
+});
+```
+
 ## Vue 如何进行依赖收集
+
+Vue2/3 采用不同数据劫持方式 但是思想是一致的 **读取时候收集依赖, 修改数据 触发更新**
 
 ## Vue $set/$delete 方法如何实现
 

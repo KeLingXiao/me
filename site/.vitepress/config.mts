@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitepress'
 import { sidebar, topicNavigation } from './sidebar'
 import { highlightText } from './markdown-highlight'
+import { markdownFileReference } from './markdown-file-reference'
 import { mermaidDiagrams } from './markdown-mermaid'
 import { watchRepository } from './watch-repository'
 
@@ -26,6 +27,7 @@ export default defineConfig({
     lineNumbers: true, math: true, languageAlias: { gitignore: 'ini' },
     config(md) {
       highlightText(md)
+      markdownFileReference(md)
       mermaidDiagrams(md)
       const renderFence = md.renderer.rules.fence!
       md.renderer.rules.fence = (tokens, index, options, env, renderer) => {

@@ -3,47 +3,20 @@
 .appearance-transition::view-transition-new(root) { animation:none; mix-blend-mode:normal; }
 .appearance-transition::view-transition-old(root) { z-index:1; }
 .appearance-transition::view-transition-new(root) { z-index:2; }
-:root {
-  --vp-c-brand-1: #365f99;
-  --vp-c-brand-2: #436fa8;
-  --vp-c-brand-3: #365f99;
-  --vp-c-brand-soft: rgba(54, 95, 153, .08);
-  --vp-c-bg: #ffffff;
-  --vp-c-bg-alt: #f7f8fa;
-  --vp-c-bg-soft: #f0f3f7;
-  --vp-c-bg-elv: #ffffff;
-  --vp-c-text-1: #252c36;
-  --vp-c-text-2: #555f6e;
-  --vp-c-text-3: #697586;
-  --vp-c-divider: #e7eaf0;
-  --vp-c-border: #d4dae3;
-  --vp-c-gutter: #e7eaf0;
-  --vp-font-family-base: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --vp-font-family-mono: 'Cascadia Code', Consolas, monospace;
-  --vp-sidebar-width: 264px;
-  --vp-layout-max-width: 1480px;
-  --vp-code-bg: var(--vp-c-bg-soft);
-  --vp-code-block-bg: var(--vp-c-bg-alt);
-  --vp-custom-block-tip-border: var(--vp-c-brand-1);
-  --vp-custom-block-tip-bg: var(--vp-c-brand-soft);
-  --vp-custom-block-tip-text: var(--vp-c-text-1);
-  --notes-title-font: var(--vp-font-family-base);
-}
-.dark {
-  --vp-c-brand-1: #99b9ed;
-  --vp-c-brand-2: #aec9f2;
-  --vp-c-brand-3: #365f99;
-  --vp-c-brand-soft: rgba(153, 185, 237, .10);
-  --vp-c-bg: #181c23;
-  --vp-c-bg-alt: #14181f;
-  --vp-c-bg-soft: #222832;
-  --vp-c-bg-elv: #222832;
-  --vp-c-text-1: #e2e7ef;
-  --vp-c-text-2: #aeb9c8;
-  --vp-c-text-3: #919eaf;
-  --vp-c-divider: #2c3440;
-  --vp-c-border: #424f61;
-  --vp-c-gutter: #2c3440;
+ :root, .dark {
+  color-scheme:dark;
+  --vp-c-brand-1:#B9C8FA;--vp-c-brand-2:#DCE5FF;--vp-c-brand-3:#B9C8FA;
+  --vp-c-brand-soft:rgba(185,200,250,.1);
+  --vp-c-bg:#07080C;--vp-c-bg-alt:#101219;--vp-c-bg-soft:#151A25;--vp-c-bg-elv:#101219;
+  --vp-c-text-1:#E9ECF3;--vp-c-text-2:#939AAA;--vp-c-text-3:#747E94;
+  --vp-c-divider:rgba(225,232,255,.08);--vp-c-border:rgba(185,200,250,.2);--vp-c-gutter:rgba(225,232,255,.08);
+  --vp-font-family-base:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+  --vp-font-family-mono:'Cascadia Code',Consolas,monospace;
+  --vp-sidebar-width:264px;--vp-layout-max-width:1480px;
+  --vp-code-bg:var(--vp-c-bg-soft);--vp-code-block-bg:var(--vp-c-bg-alt);
+  --vp-custom-block-tip-border:var(--vp-c-brand-1);--vp-custom-block-tip-bg:var(--vp-c-brand-soft);--vp-custom-block-tip-text:var(--vp-c-text-1);
+  --notes-title-font:var(--vp-font-family-base);
+  --vp-button-brand-bg:#B9C8FA;--vp-button-brand-text:#151E32;--vp-button-brand-hover-bg:#DCE5FF;--vp-button-brand-hover-text:#151E32;
 }
 ::selection { background: var(--vp-c-brand-soft); }
 :focus-visible { outline: 2px solid var(--vp-c-brand-1); outline-offset: 4px; }
@@ -304,3 +277,13 @@
 .reference-button:focus-visible,.link-preview a:focus-visible{outline:2px solid var(--vp-c-brand-1);outline-offset:3px}
 .reference-close{min-width:30px;font-size:20px;padding:0 6px;background:transparent}
 .vp-doc .code-reference-link{font-family:var(--vp-font-family-mono);font-size:.92em;text-decoration-style:dotted;text-underline-offset:4px}
+
+/* The reference homepage supplies its own navigation and footer. */
+.home-universe .VPNav,.home-universe .VPFooter { display:none; }
+.home-universe .VPContent { padding-top:0; }
+.primary-action { color:#151E32 !important; }
+.primary-action:hover { background:#DCE5FF; }
+
+/* Preserve the original documentation sidebar hierarchy and active-row treatment. */
+.reader-shell .VPSidebar { background:var(--vp-c-bg-alt); }
+.reader-shell .VPSidebarItem.is-active > .item > .link { background:var(--vp-c-bg-soft); }

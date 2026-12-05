@@ -53,7 +53,7 @@ const overview: Item[] = [
     text: "开始阅读",
     items: [
       { text: "首页", link: "/" },
-      { text: "学习路线", link: "/notes/路线" },
+      { text: "探索路线", link: "/notes/路线" },
     ],
   },
   { text: "学习主题", items: topicLinks },
@@ -62,7 +62,7 @@ const navigation = (): Item => ({
   text: "导航",
   items: [
     { text: "首页", link: "/" },
-    { text: "学习路线", link: "/notes/路线" },
+    { text: "探索路线", link: "/notes/路线" },
   ],
 });
 export const sidebar: DefaultTheme.Sidebar = { "/": overview };

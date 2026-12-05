@@ -7,8 +7,9 @@ import { watchRepository } from './watch-repository'
 
 export default defineConfig({
   lang: 'zh-CN',
+  appearance: 'force-dark',
   title: 'CS 通关',
-  description: '面向开发者的计算机知识库、系统化学习路线与面试复习工具',
+  description: '面向开发者的计算机知识库与系统化学习路线',
   base: '/me/',
   // Keep local dependency workspaces out of page discovery and dependency scanning.
   srcExclude: ['.math-install/**', '.pnpm-local/**', '.pnpm-store/**', '.ci-check/**', 'code/**', 'notes/README.md'],
@@ -18,7 +19,7 @@ export default defineConfig({
     server: {
       host: '127.0.0.1',
       port: 3000,
-      watch: { ignored: ['**/.math-install/**', '**/.pnpm-local/**', '**/.pnpm-store/**', '**/.ci-check/**'] }
+      watch: { ignored: ['**/.math-install/**', '**/.pnpm-local/**', '**/.pnpm-store/**', '**/.ci-check/**', '**/.vitepress/.temp/**', '**/.vitepress/dist/**'] }
     },
     optimizeDeps: { entries: ['.vitepress/theme/index.ts'], include: ['typescript/lib/typescript.js'] }
   },
@@ -59,9 +60,7 @@ export default defineConfig({
     nav: [
       { text: '首页', link: '/' },
       { text: '知识图谱', link: '/graph' },
-      { text: '学习路线', link: '/notes/路线' },
-      { text: '我的学习', link: '/learning' },
-      { text: '面试复习', link: '/review' },
+      { text: '探索路线', link: '/notes/路线' },
       { text: '学习主题', items: topicNavigation }
     ],
     sidebar,

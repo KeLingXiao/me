@@ -14,8 +14,5 @@ export default {
     app.component('KnowledgeGraph', defineAsyncComponent(() => import('./components/KnowledgeGraph.vue')))
     app.component('LearningHome', defineAsyncComponent(() => import('./components/LearningHome.vue')))
     app.component('TopicOverview', defineAsyncComponent(() => import('./components/TopicOverview.vue')))
-    app.component('LearningRoadmap', defineAsyncComponent(() => import('./components/LearningRoadmap.vue')))
-    app.component('LearningSpace', defineAsyncComponent(() => import('./components/LearningSpace.vue')))
-    app.component('InterviewReview', defineAsyncComponent(() => import('./components/InterviewReview.vue')))
   }
 }

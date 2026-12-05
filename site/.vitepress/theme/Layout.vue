@@ -58,7 +58,7 @@ function startReading() { resume.value = 0; window.scrollTo({ top: 0, behavior: 
 
 
 function persist() {
-  try { localStorage.setItem(storageKey, JSON.stringify({ size: size.value, sidebarCollapsed: sidebarCollapsed.value, bookmarks: bookmarks.value })) } catch { /* Reading remains available when storage is disabled. */ }
+  try { localStorage.setItem(storageKey, JSON.stringify({ size: size.value, bookmarks: bookmarks.value })) } catch { /* Reading remains available when storage is disabled. */ }
 }
 function updateProgress() {
   if (!activePath) { progress.value = 0; return }
@@ -73,6 +73,7 @@ async function trackPage() {
   resume.value = 0
   shareMessage.value = ''
   focus.value = false
+  sidebarCollapsed.value = false
   lastPosition = 0
   lastHeading = ''
   if (!activePath) { progress.value = 0; return }
@@ -101,7 +102,8 @@ onMounted(() => {
   try {
     const stored = JSON.parse(localStorage.getItem(storageKey) || '{}')
     if (Number.isFinite(stored.size)) size.value = Math.max(14, Math.min(22, stored.size))
-    sidebarCollapsed.value = stored.sidebarCollapsed === true
+    // Keep the original expanded navigation on page entry. Collapsing is temporary.
+    sidebarCollapsed.value = false
   } catch { /* Ignore invalid or unavailable local storage. */ }
   window.addEventListener('pagehide', savePosition)
   ready = true
@@ -122,7 +124,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="reader-shell" :class="{ 'reader-focus': focus, 'sidebar-collapsed': sidebarCollapsed }" :style="{ '--reader-size': `${size}px` }">
+  <div class="reader-shell" :class="{ 'home-universe': page.relativePath === 'index.md', 'reader-focus': focus, 'sidebar-collapsed': sidebarCollapsed }" :style="{ '--reader-size': `${size}px` }">
     <DefaultTheme.Layout>
       <template #nav-bar-content-before>
         <button v-if="!page.isNotFound && !focus && page.frontmatter.sidebar !== false" class="sidebar-toggle" :aria-expanded="!sidebarCollapsed" :aria-label="sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'" :title="sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'" @click="toggleSidebar">
@@ -149,7 +151,6 @@ onUnmounted(() => {
           <h2>我的收藏 <span>{{ bookmarks.length }}</span></h2>
           <p v-if="!bookmarks.length">暂无收藏。</p>
           <a v-for="item in bookmarks.slice(-8).reverse()" :key="item.path" :href="withBase(item.path + '.html')">{{ item.title }}</a>
-          <a :href="withBase('/learning')">管理学习记录与收藏</a>
           <small>收藏仅保存在当前浏览器</small>
         </section>
       </template>

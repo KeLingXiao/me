@@ -15,10 +15,7 @@ export function measureDiagram(svg: SVGSVGElement): DiagramSize {
       'text, tspan, foreignObject span, foreignObject p, foreignObject div',
     ),
   ]
-    .filter(
-      (element) =>
-        element.textContent?.trim() && !element.closest('.md-reception'),
-    )
+    .filter((element) => element.textContent?.trim())
     .map((element) => {
       const graphics =
         element instanceof SVGGraphicsElement

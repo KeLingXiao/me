@@ -14,6 +14,7 @@ const checks = [
   'check-orbit-performance.mjs',
   'check-page-motion.mjs',
   'check-home-initialization.mjs',
+  'check-diagrams.mjs',
 ];
 let failed = false;
 for (const check of checks) {

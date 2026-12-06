@@ -40,9 +40,7 @@ export default defineConfig({
       entries: ['.vitepress/theme/index.ts'],
     },
   },
-  head: [
-    ['link', {rel: 'icon', type: 'image/png', href: '/me/cs-lab-icon.png'}],
-  ],
+  head: [['link', {rel: 'icon', href: 'data:,'}]],
   markdown: {
     lineNumbers: true,
     math: true,
@@ -95,7 +93,6 @@ export default defineConfig({
     },
   },
   themeConfig: {
-    logo: {src: '/cs-lab-logo.webp', alt: 'CS Lab 标志'},
     nav: [
       {text: '首页', link: '/'},
       {text: '知识图谱', link: '/graph'},

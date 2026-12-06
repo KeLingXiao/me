@@ -63,7 +63,29 @@ export function renderMermaid(
       themeCSS:
         look === 'modern' ? '.node rect.basic { rx: 10px; ry: 10px; }' : '',
     });
-    return mermaid.render(`site-mermaid-${++sequence}`, source);
+    // Mermaid measures SVG text in the DOM. Keep its temporary drawing out of
+    // the page flow and invisible until the finished SVG replaces the graph.
+    const container = document.createElement('div');
+    container.setAttribute('aria-hidden', 'true');
+    Object.assign(container.style, {
+      position: 'fixed',
+      top: '0',
+      left: '0',
+      width: '100%',
+      visibility: 'hidden',
+      pointerEvents: 'none',
+      zIndex: '-1',
+    });
+    document.body.append(container);
+    try {
+      return await mermaid.render(
+        `site-mermaid-${++sequence}`,
+        source,
+        container,
+      );
+    } finally {
+      container.remove();
+    }
   });
   pending = result.catch(() => {});
   return result;

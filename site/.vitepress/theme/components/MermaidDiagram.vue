@@ -45,8 +45,6 @@ const styles: {value: DiagramStyle; label: string}[] = [
 const scale = ref(1),
   fitScale = ref(1),
   canvasHeight = ref(240);
-const viewportWidth = ref(0),
-  viewportHeight = ref(0);
 const naturalSize = ref<DiagramSize>({width: 0, height: 0, smallestText: 14});
 const dragging = ref(false),
   fullScreen = ref(false);
@@ -66,21 +64,10 @@ const percent = computed(() =>
   Math.round((scale.value / fitScale.value) * 100),
 );
 const contentWidth = computed(() =>
-  Math.max(
-    viewportWidth.value,
-    Math.ceil(naturalSize.value.width * scale.value),
-  ),
+  Math.ceil(naturalSize.value.width * scale.value),
 );
 const contentHeight = computed(() =>
-  Math.max(
-    viewportHeight.value,
-    Math.ceil(naturalSize.value.height * scale.value + 96),
-  ),
-);
-const needsScroll = computed(
-  () =>
-    contentWidth.value > viewportWidth.value + 1 ||
-    contentHeight.value > viewportHeight.value + 1,
+  Math.ceil(naturalSize.value.height * scale.value + 96),
 );
 function fit() {
   const area = viewport.value,
@@ -274,12 +261,16 @@ onMounted(() => {
     {rootMargin: '200px'},
   );
   observer.observe(root.value!);
-  resize = new ResizeObserver(() => {
-    viewportWidth.value = viewport.value!.clientWidth;
-    viewportHeight.value = viewport.value!.clientHeight;
+  let previousWidth = 0;
+  resize = new ResizeObserver(([entry]) => {
+    const width = entry.contentRect.width;
+    // Fitting changes the canvas height. Only an external width change should
+    // trigger another fit; scrollbars and height changes must not feed it back.
+    if (width === previousWidth) return;
+    previousWidth = width;
     if (autoFit) fit();
   });
-  resize.observe(viewport.value!);
+  resize.observe(canvas.value!);
   document.addEventListener('fullscreenchange', syncFullscreen);
 });
 onBeforeUnmount(() => {
@@ -405,10 +396,6 @@ onBeforeUnmount(() => {
           +
         </button>
       </div>
-    </div>
-    <div class="md-hint">
-      {{ needsScroll ? '拖拽查看完整图表' : '拖动平移' }} · Ctrl/⌘ +
-      滚轮缩放<span v-if="playback.total"> · 光点仅示意连接方向</span>
     </div>
     <p v-if="error && svg" class="md-description" role="status">{{ error }}</p>
     <div v-if="playback.selected" class="md-selection">

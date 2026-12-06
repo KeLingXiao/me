@@ -18,17 +18,12 @@ const timing = {
   round: 1100,
   back: 1800,
   interval: 1500,
-  receive: 900,
 };
 const streamPacketCount = 3;
 interface NodeRecord {
   id: string;
   name: string;
   element: SVGGElement;
-  bounds: DOMRect;
-  reception?: SVGGElement;
-  ring?: SVGRectElement;
-  badge?: SVGGElement;
 }
 interface EdgeRecord {
   path: SVGPathElement;
@@ -85,7 +80,6 @@ export function createDiagramPlayer(
         element.querySelector('.nodeLabel')?.textContent?.trim() ||
         element.textContent?.trim() ||
         '节点',
-      bounds: element.getBBox(),
     };
   });
   const handDrawn = nodes.some((node) =>
@@ -270,14 +264,11 @@ export function createDiagramPlayer(
         particle.element.setAttribute('visibility', 'hidden'),
       ),
     );
-    const strengths = new Map<NodeRecord, number>();
     const {index, local} = locate(),
       edge = playable[index];
     phase = !total ? 'Mermaid 图表' : time >= total ? '等待下一轮' : '';
     if (edge && time < total) {
       phase = `${edge.name || '连接'} · 间隔`;
-      let moving = false,
-        recipientName = '';
       for (const particle of edge.particles) {
         const count =
           edge.stream && !edge.bidirectional ? streamPacketCount : 1;
@@ -289,15 +280,6 @@ export function createDiagramPlayer(
             : timing.lead + (edge.stream ? packet * timing.interval : 0);
           const duration =
             edge.bidirectional || edge.stream ? timing.round : timing.travel;
-          const age = local - start - duration;
-          const recipient = particle.reverse ? edge.from : edge.to;
-          if (recipient && age >= 0 && age < timing.receive) {
-            strengths.set(
-              recipient,
-              Math.max(strengths.get(recipient) || 0, 1 - age / timing.receive),
-            );
-            recipientName = recipient.name;
-          }
           const progress = (local - start) / duration;
           if (progress < 0 || progress >= 1 || reduced.matches) continue;
           const point = edge.track.getPointAtLength(
@@ -306,26 +288,9 @@ export function createDiagramPlayer(
           particle.element.setAttribute('cx', String(point.x));
           particle.element.setAttribute('cy', String(point.y));
           particle.element.setAttribute('visibility', 'visible');
-          moving = true;
           phase = `${edge.name || '连接'} · ${edge.stream ? `分片 ${packet + 1}/${count}` : particle.reverse ? '返回' : '发出'}`;
         }
       }
-      if (!moving && recipientName) phase = `${recipientName} · 已接收`;
-    }
-    for (const node of nodes) {
-      const strength = strengths.get(node) || 0;
-      node.element.classList.toggle('md-receiving', strength > 0);
-      node.reception!.style.opacity = strength
-        ? String(reduced.matches ? 1 : 0.45 + strength * 0.55)
-        : '0';
-      const expansion = 5 + (reduced.matches ? 0 : (1 - strength) * 4);
-      for (const [key, value] of Object.entries({
-        x: node.bounds.x - expansion,
-        y: node.bounds.y - expansion,
-        width: node.bounds.width + expansion * 2,
-        height: node.bounds.height + expansion * 2,
-      }))
-        node.ring!.setAttribute(key, String(value));
     }
   }
   function clock() {
@@ -358,28 +323,10 @@ export function createDiagramPlayer(
     clock();
   }
   nodes.forEach((node) => {
-    const {element, bounds} = node;
+    const {element} = node;
     element.setAttribute('tabindex', '0');
     element.setAttribute('role', 'button');
     element.setAttribute('aria-label', `${node.name}，查看关联连接`);
-    const reception = shape('g', {
-      class: 'md-reception',
-      'aria-hidden': 'true',
-    });
-    const ring = shape('rect', {class: 'md-reception-ring', rx: '7'});
-    const badge = shape('g', {
-      class: 'md-reception-badge',
-      transform: `translate(${bounds.x + bounds.width - 52},${bounds.y - 22})`,
-    });
-    const background = shape('rect', {width: '56', height: '20', rx: '5'});
-    const text = shape('text', {x: '28', y: '14', 'text-anchor': 'middle'});
-    text.textContent = '已接收';
-    badge.append(background, text);
-    reception.append(ring, badge);
-    element.append(reception);
-    node.reception = reception;
-    node.ring = ring;
-    node.badge = badge;
     const focus = () => {
       hovered = node.id;
       emphasize();
@@ -411,13 +358,6 @@ export function createDiagramPlayer(
       }
     }) as EventListener);
   });
-  // Make room for reception badges, including nodes against the SVG's top edge.
-  const box = svg.viewBox.baseVal;
-  if (box.width && box.height)
-    svg.setAttribute(
-      'viewBox',
-      `${box.x - 16} ${box.y - 30} ${box.width + 32} ${box.height + 46}`,
-    );
   const observer = new IntersectionObserver((entries) => {
     visible = entries[0].isIntersecting;
     clock();

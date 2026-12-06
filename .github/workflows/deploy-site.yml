@@ -63,7 +63,9 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
 
-      - name: Build site
+      - name: Build and verify production site
+        env:
+          NODE_ENV: production
         run: pnpm docs:build
 
       - name: Check formatting

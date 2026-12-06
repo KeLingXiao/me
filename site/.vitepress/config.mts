@@ -21,6 +21,8 @@ export default defineConfig({
     'notes/README.md',
   ],
   vite: {
+    build: {sourcemap: false},
+    preview: {host: '127.0.0.1', port: 3000, strictPort: true},
     resolve: {
       alias: [
         {

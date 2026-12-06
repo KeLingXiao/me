@@ -1,4 +1,4 @@
-# 🤖 AI Agent / LLM / RAG
+# AI Agent / LLM / RAG
 
 > LearnClaudeCode: https://github.com/shareAI-lab/learn-claude-code
 > Agno: https://docs.agno.com/
@@ -10,7 +10,7 @@
 
 ---
 
-## 📚 内容导航
+## 内容导航
 
 | 分类    | 内容                                          |
 | :------ | :-------------------------------------------- |

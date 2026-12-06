@@ -1,45 +1,54 @@
-# CS 通关
+<h1 align="center">CS Lab</h1>
 
-技术笔记、代码实验与项目记录。
+![CS Lab · 向下探究原理，向上构建世界](site/public/cs-lab-cover.svg)
 
-## 笔记目录
+<p align="center">技术笔记 · 代码实验 · 项目实践</p>
 
-### 前端
-
-[CSS](开发技术/前端/CSS) · [JavaScript](编程语言/JavaScript) · [TypeScript](编程语言/TypeScript) · [Vue / React](开发技术/前端/框架) · [工程化](开发技术/前端/工程化)
-
-### 后端
-
-[Node.js](开发技术/Node.js) · [MySQL](开发技术/数据库/MySQL) · [Docker](工程能力/部署与交付/Docker)
-
-### 计算机基础
-
-[计算机网络](计算机基础/计算机网络) · [数据结构与算法](计算机基础/数据结构与算法)
-
-### 工程实践
-
-[设计模式](工程能力/设计模式) · [项目实践](工程能力/项目实践)
-
-### AI 应用
-
-[Agent / LLM / RAG](AI应用) · [Vibe Coding](AI应用/VibeCoding)
+<p align="center">
+  <a href="https://like-su.github.io/me/">在线阅读 ↗</a> ·
+  <a href="路线.md">探索路线</a> ·
+  <a href="#知识目录">知识目录</a> ·
+  <a href="https://like-su.github.io/me/graph.html">知识图谱 ↗</a> ·
+  <a href="#一起共建">参与共建</a>
+</p>
 
 ---
 
-## 我的项目
+CS Lab 是一份 **开放共建的计算机知识库**, 涵盖计算机基础、 前后端开发 、工程实践与 AI 应用开发。 欢迎更多学习者和开发者加入，一起完善文章、验证代码、分享实践。
 
-<article class="project-entry">
-  <h3><a href="https://github.com/Like-Su/ImageStack">ImageStack</a></h3>
-  <p>现代化图床系统，支持预签名上传、对象存储、虚拟列表与上传任务队列。</p>
-  <div class="project-tags" aria-label="项目技术栈">
-    <span>Vue 3</span>
-    <span>NestJS</span>
-    <span>Prisma</span>
-    <span>Redis</span>
-    <span>MinIO</span>
-  </div>
-</article>
+## 从这里开始
 
-## GitHub
+- **想按方向阅读**：从下面的知识目录，找到你正在学习的专题。
+- **想边看边做**：文章的配套实现放在同专题的 `code/`，图片等资源素材放在 `assets/`。
+- **想交流学习经验**：读一读 [探索路线](路线.md)，分享你的学习路径，也欢迎 [参与共建](#一起共建)。
 
-[Like-Su](https://github.com/Like-Su)
+## 推荐路线
+
+### 零基础
+
+### AIAgent 开发
+
+### VibeCoding
+
+### 工程实践(这是非常重要的)
+
+### 设计模式 / 最佳实践
+
+## 致看到这里的你
+
+- [学习路线 与 致你的话](./路线.md)
+
+## 一起共建
+
+希望这里汇集更多人的理解与实践。无论你刚开始学习，还是已经有项目经验，都欢迎留下自己的一份贡献。
+
+- **纠正与补充**: 指出知识错误、修复失效链接，补上遗漏的解释和边界条件。
+- **代码与实践**: 完善配套示例，补充验证过程，分享真实项目中的问题与取舍。
+- **文章与配图**: 把你熟悉的主题讲清楚，用图解和实例帮助更多人理解。
+- **贡献规范**: [贡献规范](./贡献规范.md)
+
+发现问题或有新想法，可以[发起 Issue](https://github.com/Like-Su/me/issues)讨论；已有具体修改，欢迎[提交 Pull Request](https://github.com/Like-Su/me/pulls)。从一处勘误、一个示例开始，就能参与。
+
+愿你带着初心和心气，走出自己的路。你我共创世界。
+
+---

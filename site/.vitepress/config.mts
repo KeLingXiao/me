@@ -8,11 +8,11 @@ import { watchRepository } from './watch-repository'
 export default defineConfig({
   lang: 'zh-CN',
   appearance: 'force-dark',
-  title: 'CS 通关',
+  title: 'CS Lab',
   description: '面向开发者的计算机知识库与系统化学习路线',
   base: '/me/',
   // Keep local dependency workspaces out of page discovery and dependency scanning.
-  srcExclude: ['.math-install/**', '.pnpm-local/**', '.pnpm-store/**', '.ci-check/**', 'code/**', 'notes/README.md'],
+  srcExclude: ['.math-install/**', '.pnpm-local/**', '.pnpm-store/**', '.ci-check/**', 'notes/README.md'],
   vite: {
     worker: { format: 'es' },
     plugins: [watchRepository()],
@@ -23,7 +23,7 @@ export default defineConfig({
     },
     optimizeDeps: { entries: ['.vitepress/theme/index.ts'], include: ['typescript/lib/typescript.js'] }
   },
-  head: [['link', { rel: 'icon', type: 'image/png', href: '/me/cs-pass.png' }]],
+  head: [['link', { rel: 'icon', type: 'image/png', href: '/me/cs-lab.png' }]],
   markdown: {
     lineNumbers: true, math: true, languageAlias: { gitignore: 'ini' },
     config(md) {
@@ -45,7 +45,7 @@ export default defineConfig({
         const href = tokens[index].attrGet('href') || ''
         // VitePress handles clicks on window capture, before the panel's
         // document listener. Opt these links out of its router explicitly.
-        if (/^(?:\/me)?\/code\//.test(href)) tokens[index].attrJoin('class', 'vp-raw')
+        if (/\/(?:[^/?#]+\/)*code\//.test(href)) tokens[index].attrJoin('class', 'vp-raw')
         const source = new URL(href, 'https://site.invalid/').searchParams.get('code')
         if (source) {
           tokens[index].attrJoin('class', 'vp-raw code-reference-link')
@@ -56,7 +56,7 @@ export default defineConfig({
     }
   },
   themeConfig: {
-    logo: { src: '/cs-pass.png', alt: 'CS 通关：知识阶梯与通关之门' },
+    logo: { src: '/cs-lab.png', alt: 'CS Lab 标志' },
     nav: [
       { text: '首页', link: '/' },
       { text: '知识图谱', link: '/graph' },

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">CS Lab</title>
+  <desc id="desc">向下探究原理，向上构建世界。深色背景与雾蓝色的知识轨道。</desc>
+  <defs>
+    <radialGradient id="glow"><stop stop-color="#B9C8FA" stop-opacity=".15"/><stop offset="1" stop-color="#B9C8FA" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1200" height="340" rx="12" fill="#07080C"/>
+  <rect x=".5" y=".5" width="1199" height="339" rx="11.5" stroke="#B9C8FA" stroke-opacity=".14"/>
+  <circle cx="940" cy="170" r="220" fill="url(#glow)"/>
+  <g stroke="#B9C8FA" stroke-width="1">
+    <ellipse cx="940" cy="170" rx="155" ry="57" transform="rotate(-35 940 170)" stroke-opacity=".4"/>
+    <ellipse cx="940" cy="170" rx="155" ry="57" transform="rotate(35 940 170)" stroke-opacity=".3"/>
+    <ellipse cx="940" cy="170" rx="155" ry="57" transform="rotate(90 940 170)" stroke-opacity=".18"/>
+    <circle cx="940" cy="170" r="97" stroke-opacity=".1" stroke-dasharray="3 9"/>
+  </g>
+  <g fill="#B9C8FA"><circle cx="940" cy="170" r="7"/><circle cx="1063" cy="99" r="4"/><circle cx="826" cy="90" r="3"/><circle cx="943" cy="325" r="3"/></g>
+  <g fill="#747E94"><circle cx="740" cy="58" r="1.5"/><circle cx="1120" cy="231" r="1.5"/><circle cx="1078" cy="292" r="1"/><circle cx="838" cy="267" r="1"/></g>
+  <g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif">
+    <text x="60" y="160" fill="#E9ECF3" font-size="64" font-weight="650" letter-spacing="-2">CS Lab</text>
+    <text x="64" y="218" fill="#B9C8FA" font-size="26">向下探究原理，向上构建世界。</text>
+  </g>
+</svg>

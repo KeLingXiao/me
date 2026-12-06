@@ -1,4 +1,4 @@
-/* CS 通关 · 留白与雾蓝 */
+/* CS Lab · 留白与雾蓝 */
 .appearance-transition::view-transition-old(root),
 .appearance-transition::view-transition-new(root) { animation:none; mix-blend-mode:normal; }
 .appearance-transition::view-transition-old(root) { z-index:1; }

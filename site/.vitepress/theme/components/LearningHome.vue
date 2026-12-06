@@ -28,7 +28,7 @@ function search() { window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ct
         <circle cx="20" cy="20" r="3" fill="currentColor" />
       </svg>
 
-      <span>CS 通关</span>
+      <span>CS Lab</span>
     </a>
 
     <nav class="navigation">
@@ -128,7 +128,7 @@ function search() { window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ct
 
     <footer class="footer">
       <div class="footer-bottom">
-        <span>© 2026 CS 通关</span>
+        <span>© 2026 CS Lab</span>
 
         <a
           href="https://github.com/Like-Su/me"

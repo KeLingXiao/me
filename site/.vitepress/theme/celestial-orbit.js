@@ -6,16 +6,20 @@
         this.context = canvas.getContext("2d");
         this.tau = Math.PI * 2;
         this.scrollZoom = 1; this.targetScrollZoom = 1;
+        this.mobile = window.matchMedia('(max-width: 767px), (pointer: coarse)').matches;
+        this.staticLayer = document.createElement('canvas');
+        this.staticKey = '';
+        this.destroyed = false;
 
         this.config = {
           orbitCount: 36,
           particleCount: articles.length,
-          backgroundStarCount: 500,
-          dustCount: 720,
+          backgroundStarCount: this.mobile ? 160 : 500,
+          dustCount: this.mobile ? 160 : 480,
           cameraDistance: 6,
-          orbitSegments: 96,
-          trailSegments: 16,
-          maxPixelRatio: 2,
+          orbitSegments: this.mobile ? 48 : 96,
+          trailSegments: this.mobile ? 8 : 16,
+          maxPixelRatio: this.mobile ? 1.25 : 2,
           colors: [
             "143,175,255",
             "163,181,239",
@@ -33,6 +37,7 @@
         };
 
         this.seed = 643;
+        this.layoutSeed = Math.floor(Math.random() * 2147483646) + 1;
         this.time = 0;
         this.lastTime = null;
         this.frameId = null;
@@ -52,6 +57,68 @@
       random() {
         this.seed = (this.seed * 16807) % 2147483647;
         return this.seed / 2147483647;
+      }
+
+      layoutRandom() {
+        this.layoutSeed = this.layoutSeed * 16807 % 2147483647;
+        return this.layoutSeed / 2147483647;
+      }
+
+      placeArticles() {
+        // Choose positions once. Never resolve label collisions during animation:
+        // each caption must stay attached to the same moving article star.
+        if (this.articlesPlaced || this.width < 2 || this.height < 2) return;
+        this.articlesPlaced = true;
+        this.cosYaw = Math.cos(this.camera.yaw); this.sinYaw = Math.sin(this.camera.yaw);
+        this.cosPitch = Math.cos(this.camera.pitch); this.sinPitch = Math.sin(this.camera.pitch);
+        const order = [...this.particles];
+        for (let i = order.length - 1; i > 0; i--) {
+          const j = Math.floor(this.layoutRandom() * (i + 1));
+          [order[i], order[j]] = [order[j], order[i]];
+        }
+        const placed = [], uses = new Map();
+        const bands = [this.orbits.slice(10, 19), this.orbits.slice(19, 29), this.orbits.slice(29)];
+        for (let index = 0; index < order.length; index++) {
+          const particle = order[index];
+          // Outer, inclined paths occupy more screen area than the central disc.
+          const band = index / order.length < .1 ? bands[0] : index / order.length < .45 ? bands[1] : bands[2];
+          const fontSize = this.mobile ? 10 : 11;
+          const width = Math.min(this.mobile ? 112 : 180,
+            Array.from(particle.article.title).reduce((sum, char) => sum + (char.charCodeAt(0) > 255 ? 1 : .58) * fontSize, 10));
+          let best;
+          for (let sample = 0; sample < 96; sample++) {
+            const orbit = band[Math.floor(this.layoutRandom() * band.length)];
+            const phase = this.layoutRandom() * this.tau;
+            const position = this.project(orbit, phase);
+            const { x, y } = position;
+            const captions = [
+              { side:'right', left:x+14, top:y-10 },
+              { side:'left', left:x-14-width, top:y-10 },
+              { side:'below', left:x-width/2, top:y+14 },
+            ];
+            for (const caption of captions) {
+              const rect = { ...caption, right:caption.left+width, bottom:caption.top+24 };
+              const clipped = Math.max(0, 8-rect.left) + Math.max(0, rect.right-this.width+8)
+                + Math.max(0, 12-rect.top) + Math.max(0, rect.bottom-this.height+16);
+              let cost = clipped * 200 + (uses.get(orbit) || 0) * 40;
+              let nearest = Math.min(this.width, this.height);
+              for (const previous of placed) {
+                const overlapX = Math.max(0, Math.min(rect.right+5, previous.rect.right+5)-Math.max(rect.left-5, previous.rect.left-5));
+                const overlapY = Math.max(0, Math.min(rect.bottom+3, previous.rect.bottom+3)-Math.max(rect.top-3, previous.rect.top-3));
+                cost += overlapX * overlapY;
+                nearest = Math.min(nearest, Math.hypot(x-previous.position.x, y-previous.position.y));
+              }
+              cost += Math.max(0, 32-Math.hypot(x-this.centerX, y-this.centerY)) * 30;
+              cost -= Math.min(nearest, 120) * 3;
+              if (!best || cost < best.cost) best = { orbit, phase, position, rect, cost };
+            }
+          }
+          particle.orbit = best.orbit;
+          particle.phase = best.phase;
+          particle.caption = best.rect.side;
+          uses.set(best.orbit, (uses.get(best.orbit) || 0) + 1);
+          placed.push(best);
+        }
       }
 
       createScene() {
@@ -77,7 +144,8 @@
             orbit: this.orbits[index % this.orbits.length],
             phase: this.random() * this.tau,
             speed:
-              (0.12 + this.random() * 0.32) *
+              // Let distributed article captions remain readable as they orbit.
+              (0.026 + this.random() * 0.055) *
               (index % 13 === 0 ? -1 : 1),
             radius: 0.4 + this.random() * 1.3,
             trail: 0.15 + this.random() * 0.52,
@@ -107,6 +175,13 @@
             opacity: 0.02 + this.random() * 0.19,
           })
         );
+
+        // World-space ring samples never change; camera projection is cached separately.
+        this.orbits.forEach(orbit => {
+          orbit.points = Array.from({ length: this.config.orbitSegments + 1 }, (_, i) =>
+            this.worldPosition(orbit, i / this.config.orbitSegments * this.tau));
+        });
+        this.bodies = this.particles.map(particle => ({particle, angle:0, position:null}));
 
         // Cache particle textures to reduce per-frame drawing cost.
         this.glowTextures = new Map(
@@ -152,7 +227,12 @@
         this.width = bounds.width || 1;
         this.height = bounds.height || 1;
 
-        this.canvas.width = Math.round(this.width * pixelRatio);
+        const nextWidth = Math.round(this.width * pixelRatio), nextHeight = Math.round(this.height * pixelRatio);
+        if (this.canvas.width === nextWidth && this.canvas.height === nextHeight && this.pixelRatio === pixelRatio) return;
+        this.pixelRatio = pixelRatio;
+        this.staticLayer.width = nextWidth; this.staticLayer.height = nextHeight;
+        this.staticKey = '';
+        this.canvas.width = nextWidth;
         this.canvas.height = Math.round(this.height * pixelRatio);
 
         this.context.setTransform(
@@ -170,52 +250,29 @@
         );
 
         this.focalLength = this.baseFocalLength * this.scrollZoom;
+        this.placeArticles();
         this.render();
       }
 
-      // Transform an inclined orbital position into camera space.
-      project(orbit, angle) {
+      worldPosition(orbit, angle) {
         const x = orbit.radius * Math.cos(angle);
-
-        const y =
-          orbit.radius *
-          Math.sin(angle) *
-          Math.sin(orbit.inclination);
-
-        const z =
-          orbit.radius *
-          Math.sin(angle) *
-          Math.cos(orbit.inclination);
-
-        const rotation = orbit.rotation + this.camera.yaw;
-
-        const rotatedX =
-          x * Math.cos(rotation) + z * Math.sin(rotation);
-
-        const rotatedZ =
-          -x * Math.sin(rotation) + z * Math.cos(rotation);
-
-        const rotatedY =
-          y * Math.cos(this.camera.pitch) -
-          rotatedZ * Math.sin(this.camera.pitch);
-
-        const depth =
-          y * Math.sin(this.camera.pitch) +
-          rotatedZ * Math.cos(this.camera.pitch);
-
-        const perspective =
-          this.focalLength /
-          (this.config.cameraDistance - depth);
-
-        return {
-          x: this.centerX + rotatedX * perspective,
-          y: this.centerY - rotatedY * perspective,
-          depth,
-          scale:
-            perspective /
-            (this.focalLength / this.config.cameraDistance),
-        };
+        const a = orbit.radius * Math.sin(angle);
+        const y = a * Math.sin(orbit.inclination), z = a * Math.cos(orbit.inclination);
+        const c = Math.cos(orbit.rotation), d = Math.sin(orbit.rotation);
+        return { x:x*c+z*d, y, z:-x*d+z*c };
       }
+
+      projectWorld(point) {
+        const x=point.x*this.cosYaw+point.z*this.sinYaw;
+        const z=-point.x*this.sinYaw+point.z*this.cosYaw;
+        const y=point.y*this.cosPitch-z*this.sinPitch;
+        const depth=point.y*this.sinPitch+z*this.cosPitch;
+        const perspective=this.focalLength/(this.config.cameraDistance-depth);
+        return {x:this.centerX+x*perspective,y:this.centerY-y*perspective,depth,
+          scale:this.config.cameraDistance/(this.config.cameraDistance-depth)};
+      }
+
+      project(orbit, angle) { return this.projectWorld(this.worldPosition(orbit, angle)); }
 
       drawGlow(x, y, radius, color, opacity) {
         const context = this.context;
@@ -280,6 +337,15 @@
         }
       }
 
+      drawTwinkle() {
+        const context=this.context;
+        for(let i=0;i<Math.min(24,this.backgroundStars.length);i++) {
+          const star=this.backgroundStars[i];
+          context.fillStyle=`rgba(190,207,247,${star.opacity*(.25+.25*Math.sin(this.time*.7+star.phase))})`;
+          context.fillRect(star.x*this.width,star.y*this.height,star.size,star.size);
+        }
+      }
+
       drawDust() {
         const context = this.context;
 
@@ -309,8 +375,7 @@
           context.beginPath();
 
           for (let index = 0; index <= segments; index++) {
-            const angle = index / segments * this.tau;
-            const point = this.project(orbit, angle);
+            const point = this.projectWorld(orbit.points[index]);
 
             if (index === 0) {
               context.moveTo(point.x, point.y);
@@ -503,17 +568,12 @@
       }
 
       drawParticles() {
-        const bodies = this.particles.map((particle) => {
-          const angle =
-            particle.phase + this.time * particle.speed;
-
-          return {
-            particle,
-            angle,
-            position: this.project(particle.orbit, angle),
-          };
-        });
-
+        const bodies = this.bodies;
+        for (const body of bodies) {
+          body.angle = body.particle.phase + this.time * body.particle.speed;
+          body.position = this.project(body.particle.orbit, body.angle);
+        }
+        // Keep label and particle positions in the same rendered frame (no detached captions).
         this.onPositions?.(bodies);
         // Render distant particles first to preserve spatial depth.
         bodies.sort(
@@ -552,28 +612,39 @@
       }
 
       render() {
+        this.cosYaw=Math.cos(this.camera.yaw); this.sinYaw=Math.sin(this.camera.yaw);
+        this.cosPitch=Math.cos(this.camera.pitch); this.sinPitch=Math.sin(this.camera.pitch);
         const context = this.context;
-
-        this.drawBackground();
-
-        context.globalCompositeOperation = "lighter";
-
-        this.drawDust();
-        this.drawOrbits();
-        this.drawCoreGlow();
-        this.drawParticles();
-        this.drawCore();
-
-        context.globalCompositeOperation = "source-over";
+        const key = `${this.camera.yaw.toFixed(4)}:${this.camera.pitch.toFixed(4)}:${this.focalLength.toFixed(2)}`;
+        if (key !== this.staticKey) {
+          this.staticKey=key;
+          const cached=this.staticLayer.getContext('2d');
+          cached.setTransform(this.pixelRatio,0,0,this.pixelRatio,0,0);
+          this.context=cached;
+          this.drawBackground();
+          cached.globalCompositeOperation='lighter';
+          this.drawOrbits();this.drawCoreGlow();this.drawCore();
+          cached.globalCompositeOperation='source-over';
+          this.context=context;
+        }
+        context.clearRect(0,0,this.width,this.height);
+        context.drawImage(this.staticLayer,0,0,this.width,this.height);
+        context.globalCompositeOperation='lighter';
+        this.drawTwinkle();this.drawDust();this.drawParticles();
+        context.globalCompositeOperation='source-over';
       }
 
       animate = (timestamp) => {
         this.frameId = null;
-
+        if (this.destroyed || !this.visible || document.hidden) { this.lastTime=null; return; }
+        // Stable 30 fps on touch devices leaves time for scrolling and input.
+        if (this.mobile && this.lastTime !== null && timestamp-this.lastTime < 1000/30-1) {
+          this.start(); return;
+        }
         const deltaTime =
           this.lastTime === null
             ? 0
-            : Math.min((timestamp - this.lastTime) / 1000, 0.04);
+            : Math.min((timestamp - this.lastTime) / 1000, 0.1);
 
         this.lastTime = timestamp;
 
@@ -588,14 +659,14 @@
           Math.abs(this.camera.targetYaw - this.camera.yaw) > 0.001 ||
           Math.abs(this.camera.targetPitch - this.camera.pitch) > 0.001;
 
-        if (!this.paused || cameraMoving || Math.abs(this.targetScrollZoom - this.scrollZoom) > 0.0001) {
+        if ((!this.paused && !this.held) || cameraMoving || Math.abs(this.targetScrollZoom - this.scrollZoom) > 0.0001) {
           this.start();
         }
       };
 
       start() {
         if (
-          this.frameId !== null ||
+          this.destroyed || this.frameId !== null ||
           !this.visible ||
           document.hidden
         ) {
@@ -625,7 +696,8 @@
       bindEvents() {
         const canvas = this.canvas;
 
-        canvas.addEventListener("pointerdown", (event) => {
+        const listen = (type, handler) => canvas.addEventListener(type, handler, { signal:this.controller.signal });
+        listen("pointerdown", (event) => {
           this.drag = {
             x: event.clientX,
             y: event.clientY,
@@ -634,7 +706,7 @@
           canvas.setPointerCapture(event.pointerId);
         });
 
-        canvas.addEventListener("pointermove", (event) => {
+        listen("pointermove", (event) => {
           if (this.drag) {
             const deltaX = event.clientX - this.drag.x;
             const deltaY = event.clientY - this.drag.y;
@@ -669,15 +741,15 @@
           this.start();
         });
 
-        canvas.addEventListener("pointerup", () => {
+        listen("pointerup", () => {
           this.drag = null;
         });
 
-        canvas.addEventListener("pointercancel", () => {
+        listen("pointercancel", () => {
           this.drag = null;
         });
 
-        canvas.addEventListener("pointerleave", () => {
+        listen("pointerleave", () => {
           if (!this.drag) {
             this.camera.targetYaw = -0.37;
             this.camera.targetPitch = 0.59;
@@ -715,5 +787,5 @@
           }
         }, { signal: this.controller.signal });
       }
-      destroy() { this.stop(); this.controller.abort(); this.intersectionObserver?.disconnect(); this.resizeObserver?.disconnect(); }
+      destroy() { this.destroyed=true; this.stop(); this.controller.abort(); this.intersectionObserver?.disconnect(); this.resizeObserver?.disconnect(); }
     }

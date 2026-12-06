@@ -9,6 +9,7 @@ const root=ref<HTMLElement>()
 let scrollFrame=0
 const paused=ref(false)
 const links=new Map<string,HTMLAnchorElement>()
+const transforms=new WeakMap<HTMLAnchorElement,string>()
 let scene: CelestialOrbit | undefined
 let media:MediaQueryList
 function register(url:string,el:unknown) { if(el)links.set(url,el as HTMLAnchorElement);else links.delete(url) }
@@ -30,8 +31,13 @@ onMounted(()=>{
   scene=new CelestialOrbit(canvas.value,articles,(bodies:any[])=>{
     for(const body of bodies) {
       const el=links.get(body.particle.article.url);if(!el)continue
+      if(el.dataset.caption!==body.particle.caption) el.dataset.caption=body.particle.caption
       const {x,y}=body.position
-      el.style.transform=`translate3d(${x-10}px,${y-10}px,0)`
+      const transform=`translate3d(${(x-10).toFixed(1)}px,${(y-10).toFixed(1)}px,0)`
+      if(transforms.get(el)!==transform) {
+        el.style.transform=transform
+        transforms.set(el,transform)
+      }
       // The caption is rigidly attached to its star. Only this shared transform moves.
       // No per-frame layout decisions, viewport clamping or competing CSS transitions.
     }
@@ -42,18 +48,18 @@ onMounted(()=>{
 })
 onUnmounted(()=>{cancelAnimationFrame(scrollFrame);window.removeEventListener('scroll',scrollChanged);window.removeEventListener('resize',scrollChanged);scene?.destroy();media?.removeEventListener('change',syncMotion)})
 </script>
-<template><div ref="root" class="celestial-network"><canvas ref="canvas" aria-label="可拖动旋转的文章轨道星系"/><nav class="star-links" aria-label="探索星系中的文章"><a v-for="(article,index) in articles" :key="article.url" :class="{ 'caption-left': index % 2 === 1, 'caption-below': index % 4 === 2 }" :ref="el=>register(article.url,el)" :href="withBase(article.url)" :aria-label="article.title" :title="article.title" @pointerenter="hold" @pointerleave="release" @focus="hold" @blur="release"><span>{{ article.title }}</span></a></nav><button class="motion-control" :aria-label="paused?'播放动画':'暂停动画'" :aria-pressed="paused" @click="motion">{{ paused?'▶':'Ⅱ' }}</button></div></template>
+<template><div ref="root" class="celestial-network"><canvas ref="canvas" aria-label="可拖动旋转的文章轨道星系"/><nav class="star-links" aria-label="探索星系中的文章"><a v-for="article in articles" :key="article.url" :ref="el=>register(article.url,el)" :href="withBase(article.url)" :aria-label="article.title" :title="article.title" @pointerenter="hold" @pointerleave="release" @focus="hold" @blur="release"><span>{{ article.title }}</span></a></nav><button class="motion-control" :aria-label="paused?'播放动画':'暂停动画'" :aria-pressed="paused" @click="motion">{{ paused?'▶':'Ⅱ' }}</button></div></template>
 <style scoped>
 .celestial-network { position:absolute;inset:0; }
 canvas { display:block;width:100%;height:100%;cursor:grab;touch-action:pan-y; }canvas:active { cursor:grabbing; }
 .star-links { position:absolute;inset:0;pointer-events:none; }
 .star-links a { position:absolute;left:0;top:0;width:20px;height:20px;border-radius:50%;pointer-events:auto; }
-.star-links span { opacity:.82;visibility:visible;position:absolute;top:0;left:24px;width:max-content;max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 5px;color:#aebad7;font-size:11px;line-height:20px;pointer-events:auto;text-shadow:0 1px 5px #07080c,0 0 12px #07080c;color-scheme:dark; }
-.star-links .caption-left span { left:auto;right:24px; }
-.star-links .caption-below span { top:24px; }
+.star-links span { opacity:.82;visibility:visible;position:absolute;top:0;left:24px;width:max-content;max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 5px;color:#aebad7;font-size:11px;line-height:20px;pointer-events:auto;text-shadow:0 1px 2px #07080c;color-scheme:dark; }
+.star-links [data-caption="left"] span { left:auto;right:24px; }
+.star-links [data-caption="below"] span { top:24px;left:50%;transform:translateX(-50%); }
 .star-links a:hover,.star-links a:focus-visible { outline:1px solid var(--vp-c-brand-1);z-index:2; }
 .star-links a:hover span,.star-links a:focus-visible span { opacity:1;visibility:visible;max-width:280px;border:1px solid var(--vp-c-border);border-radius:5px;background:#101219e8;color:#e9ecf3;pointer-events:auto; }
-@media(max-width:640px) { .star-links span { font-size:10px; } }
+@media(max-width:767px), (pointer:coarse) { .star-links span { max-width:112px;font-size:10px;text-shadow:none; } }
 @media(prefers-reduced-motion:reduce) { .star-links span { transition:none; } }
 .motion-control { position:absolute;right:7%;bottom:40px;width:32px;height:32px;border:1px solid var(--vp-c-divider);border-radius:50%;color:var(--vp-c-text-3);background:transparent;cursor:pointer; }.motion-control:hover { color:var(--vp-c-brand-1);border-color:currentColor; }
 </style>

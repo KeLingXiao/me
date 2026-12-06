@@ -122,13 +122,13 @@ Vue2 采用 `Object.defineProperty` API 来实现数据劫持, 相关实现方�
 - 无法监听新增或删除属性
 - 不支持 ES6 新型数据结构
 
-这里我们实现了一个简单的 [defineReactive](../../../../code/vue/1.Responsive/vue2-defineReactiveV1.js) 函数, 由于需要重写 `getter/setter` 所以性能差, 另外对数组 实现函数劫持, 另外 对于 ES6 Map/Set 数据结构不支持
+这里我们实现了一个简单的 [defineReactive](./code/1.Responsive/vue2-defineReactiveV1.js) 函数, 由于需要重写 `getter/setter` 所以性能差, 另外对数组 实现函数劫持, 另外 对于 ES6 Map/Set 数据结构不支持
 
 ---
 
 Vue3 采用 `ES6 Proxy` 天生支持 对 新增/删除 等属性 进行劫持
 Proxy 无需重写属性 而是 增加一层代理, 是对象级的劫持 所以不会涉及到 无法监听 新增/删除 属性无法监听, 同时 支持 数组劫持
-这里我们简单的实现一个 Vue3 的 [Reactive](../../../../code/vue/1.Responsive/vue3-reactive.js) 代理方法
+这里我们简单的实现一个 Vue3 的 [Reactive](./code/1.Responsive/vue3-reactive.js) 代理方法
 
 ## Vue2 如何 监听数组改变呢?
 
@@ -189,7 +189,7 @@ Array.prototype.push = function() {...}
 
 下面是完整代码 包含测试用例
 
-[Vue2-Function-Hijacking](../../../../code/vue/1.Responsive/vue2-functionReactiveExample.js)
+[Vue2-Function-Hijacking](./code/1.Responsive/vue2-functionReactiveExample.js)
 
 官方源码:
 
@@ -248,7 +248,89 @@ OVERWRITE_METHODS.forEach((method) => {
 
 Vue2/3 采用不同数据劫持方式 但是思想是一致的 **读取时候收集依赖, 修改数据 触发更新**
 
-## Vue $set/$delete 方法如何实现
+数据收集是为了 响应式更新, 所以会面临三个问题 **Vue 需要知道哪些数据被读取, 如何知道哪些函数依赖这些数据, 如何在数据发生变化时重新执行该函数**
+
+1. 依赖关系是什么?
+   依赖关系就是 在 函数中所依赖的 数据, 一个属性可以被多个函数所依赖 一个函数也可以依赖多个属性
+
+```ts
+function renderA() {
+  console.log(state.name);
+}
+
+function renderB() {
+  console.log(state.age);
+
+
+function renderC() {
+  console.log(state.name, state.age);
+}
+```
+
+上面的依赖关系就是如下, 当 name 变化后 就会执行 被依赖的函数 renderA 和 renderC
+
+```text
+name -> [renderA, renderC]
+age -> [renderB, renderC]
+```
+
+现在我们依靠现所知的 原理 来实现一个 简单的依赖收集
+
+```ts
+let activeWatcher = null;
+
+const state = {
+  name: "a",
+  age: 10,
+};
+
+for (const key in state) {
+  let value = state[key];
+  const deps = new Set();
+  Object.defineProperty(state, key, {
+    get() {
+      // 收集依赖
+      if (activeWatcher) {
+        deps.add(activeWatcher);
+      }
+      return value;
+    },
+    set(newVal) {
+      if (newVal === value) return;
+      value = newVal;
+      // 触发依赖
+      deps.forEach((fn) => fn());
+    },
+  });
+}
+
+function watcher(fn) {
+  activeWatcher = fn;
+  fn();
+  activeWatcher = null;
+}
+
+function renderA() {
+  console.log("renderA", state.name);
+}
+
+function renderB() {
+  console.log("renderB", state.age);
+}
+
+function renderC() {
+  console.log("renderC", state.name, state.age);
+}
+
+// 执行一次 完成依赖收集
+watcher(renderA);
+watcher(renderB);
+watcher(renderC);
+
+state.name = "a1";
+```
+
+# Vue $set/$delete 方法如何实现
 
 ## v-if 和 v-show 区别
 
@@ -261,3 +343,79 @@ Vue2/3 采用不同数据劫持方式 但是思想是一致的 **读取时候收
 ## ref 和 reactive
 
 ## template 如何转换为 render
+
+## new Vue 过程中做了什么
+
+## Vue.observable 有了解嘛
+
+## 生命周期有哪些呢?
+
+## Vue DIFF 算法
+
+## Vue 中 Key 的作用与原理
+
+## Vue.use 作用
+
+## Vue.extends 作用
+
+## Vue 组件 Data 为何必须是一个 函数
+
+## 函数组件优势
+
+## Vue 过滤器了解嘛
+
+## v-once 使用场景
+
+## Vue.mixin 使用场景与原理
+
+## Vue slot 如何实现呢
+
+## 说说你对双向绑定理解, 以及它的实现原理
+
+## Vue 中 .sync 修饰符作用
+
+## Vue 递归组件理解
+
+## 组件中写 -name- 选项有哪些好处以及作用?
+
+## Vue 常用修饰符有哪些使用场景
+
+## Vue 异步组件作用与原理
+
+## 说说你对 nextTick 理解
+
+## keep-alive 平常在哪里使用
+
+## 自定义指令应用场景
+
+## Vue 用了哪些设计模式呢
+
+## Vue 中性能优化有哪些呢?
+
+## 单页应用首屏加载速度慢如何解决
+
+## Vue 你是如何解决跨域
+
+## 封装过 axios 嘛? 主要封装哪些方面
+
+## Vue 权限管理如何做? 去按钮级别的权限如何做?
+
+## Vue-Route 有几种狗子函数
+
+## Vue-Route 有几种模式
+
+## Vue 项目本地开发完成部署到服务器后报404的错误原因
+
+## 谈谈你对 Vuex 的理解
+
+## 如何监听 Vuex 数据变化
+
+## mutation 和 action 区别
+
+## 有用过 Vuex 的 module 嘛? 什么情况下使用
+
+## Vue3 中 Composition API 优势
+
+## Vue 项目中错误如何处理
+
+## Vue 中模板编译

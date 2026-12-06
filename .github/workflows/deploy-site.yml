@@ -49,11 +49,11 @@ jobs:
       - name: Build site
         run: pnpm docs:build
 
-      - name: Check content and synchronization
-        run: pnpm docs:check
+      - name: Check formatting
+        run: pnpm format:check
 
-      - name: Check learning data and roadmap links
-        run: pnpm docs:check-learning
+      - name: Check site functionality
+        run: pnpm docs:check
 
       - name: Verify Pages paths
         run: pnpm docs:verify

@@ -264,7 +264,7 @@
 
 ### Class 与原型继承的关系
 
-### Set、Map 与 WeakMap 的使用场景
+### Set、Map与WeakMap的使用场景
 
 ### Promise 链式调用与微任务执行顺序
 

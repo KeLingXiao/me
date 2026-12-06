@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {nextTick, onMounted, onUnmounted, ref, watch} from 'vue';
 import {useRoute} from 'vitepress';
+import {createTextIndex, findOffset} from '../search-index';
 
 const route = useRoute();
 const open = ref(false);
@@ -10,6 +11,13 @@ const current = ref(0);
 const field = ref<HTMLInputElement>();
 const trigger = ref<HTMLButtonElement>();
 let ranges: Range[] = [];
+let index: ReturnType<typeof createTextIndex> | undefined;
+let indexedArticle: Element | null = null;
+let observer: MutationObserver | undefined;
+function invalidate() {
+  index = undefined;
+}
+
 let timer: ReturnType<typeof setTimeout> | undefined;
 const registry = () =>
   (CSS as typeof CSS & {highlights?: Map<string, unknown>}).highlights;
@@ -63,26 +71,21 @@ function search() {
   const keyword = query.value.trim();
   const article = document.querySelector('.VPDoc .vp-doc');
   if (!keyword || !article || !open.value) return;
-  const nodes: {node: Text; start: number; end: number}[] = [];
-  let text = '';
-  const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      const parent = node.parentElement;
-      return !parent ||
-        parent.closest(
-          'script, style, textarea, button, .code-lab, .header-anchor, .line-numbers-wrapper, [aria-hidden="true"]',
-        ) ||
-        !parent.getClientRects().length
-        ? NodeFilter.FILTER_REJECT
-        : NodeFilter.FILTER_ACCEPT;
-    },
-  });
-  while (walker.nextNode()) {
-    const node = walker.currentNode as Text;
-    const start = text.length;
-    text += node.data;
-    nodes.push({node, start, end: text.length});
+  if (article !== indexedArticle) {
+    observer?.disconnect();
+    indexedArticle = article;
+    index = undefined;
+    observer = new MutationObserver(invalidate);
+    observer.observe(article, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['class', 'hidden', 'open', 'style'],
+    });
   }
+  index ??= createTextIndex(article);
+  const {nodes, text} = index;
   const pattern = new RegExp(
     keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
     'gi',
@@ -90,8 +93,8 @@ function search() {
   for (const match of text.matchAll(pattern)) {
     const start = match.index!;
     const end = start + match[0].length;
-    const first = nodes.find((item) => item.end > start);
-    const last = nodes.find((item) => item.end >= end);
+    const first = findOffset(nodes, start);
+    const last = findOffset(nodes, end, true);
     if (!first || !last) continue;
     const range = document.createRange();
     range.setStart(first.node, start - first.start);
@@ -122,6 +125,9 @@ watch(query, () => {
 watch(
   () => route.path,
   () => {
+    observer?.disconnect();
+    indexedArticle = null;
+    index = undefined;
     open.value = false;
     query.value = '';
     clearTimeout(timer);
@@ -130,6 +136,7 @@ watch(
 );
 onMounted(() => window.addEventListener('keydown', keyboard));
 onUnmounted(() => {
+  observer?.disconnect();
   clearTimeout(timer);
   clear();
   window.removeEventListener('keydown', keyboard);

@@ -1,48 +1,104 @@
-import path from 'node:path';
 import fs from 'node:fs';
+import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import type {Plugin} from 'vite';
+import {syncRepository} from './content/sync.ts';
 
-// 仓库内容位于 Vite 根目录之外，显式监听并重新加载配置中的同步与导航。
-export function watchRepository(): Plugin {
-  const root = fileURLToPath(new URL('../../', import.meta.url));
+export function watchRepository(
+  root = fileURLToPath(new URL('../../', import.meta.url)),
+): Plugin {
   const excluded = new Set([
     'site',
-    '.git',
     'node_modules',
     'dist',
-    '.math-install',
-    '.pnpm-local',
-    '.pnpm-store',
-    '.ci-check',
+    '_template',
+    'TASK.md',
   ]);
   return {
     name: 'watch-repository-content',
     apply: 'serve',
     configureServer(server) {
+      const sources = fs
+        .readdirSync(root, {withFileTypes: true})
+        .filter(
+          (entry) =>
+            !entry.name.startsWith('.') &&
+            !excluded.has(entry.name) &&
+            !entry.isSymbolicLink(),
+        )
+        .map((entry) => path.join(root, entry.name));
+      server.watcher.add(sources);
+      let menu = JSON.stringify(syncRepository(root));
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const changed = (_event: string, file: string | null) => {
-        if (!file || file.split(/[\\/]/).some((part) => excluded.has(part)))
-          return;
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-          // Vite restart reuses resolved VitePress config; request its own reload.
-          const config = path.join(root, 'site', '.vitepress', 'config.mts');
-          try {
-            const now = new Date();
-            fs.utimesSync(config, now, now);
-          } catch (error) {
-            server.config.logger.error(String(error));
-          }
-        }, 200);
+      let imageChanged = false,
+        disposed = false;
+      let pending = Promise.resolve();
+      const update = () => {
+        pending = pending
+          .then(async () => {
+            if (disposed) return;
+            if (imageChanged) {
+              imageChanged = false;
+              const {prepareImages} =
+                await import('../scripts/lib/image-pipeline.mjs');
+              await prepareImages({root, site: path.join(root, 'site')});
+            }
+            if (disposed) return;
+            const next = JSON.stringify(syncRepository(root));
+            if (next !== menu) {
+              menu = next;
+              const now = new Date();
+              fs.utimesSync(
+                path.join(root, 'site/.vitepress/config.mts'),
+                now,
+                now,
+              );
+            }
+            // Generated notes and data files are already watched by VitePress.
+          })
+          .catch((error) => server.config.logger.error(String(error)));
       };
-      // Separate watcher: excluding site here must not disable Vite's own HMR.
-      const watcher = fs.watch(root, {recursive: true}, changed);
-      watcher.on('error', (error) => server.config.logger.error(String(error)));
-      server.httpServer?.once('close', () => {
+      const changed = (_event: string, file: string) => {
+        const relative = path.relative(root, file);
+        if (
+          relative.startsWith('..') ||
+          path.isAbsolute(relative) ||
+          relative
+            .split(path.sep)
+            .some((part) => part.startsWith('.') || excluded.has(part))
+        )
+          return;
+        if (
+          !/\.(md|markdown|png|jpe?g|svg|webp|gif|pdf|mp4|webm|mp3|wav|ts|mts|js|mjs|py|html|css|json)$/i.test(
+            file,
+          )
+        )
+          return;
+        imageChanged ||= /\.(png|jpe?g|svg|webp|gif)$/i.test(file);
         clearTimeout(timer);
-        watcher.close();
+        timer = setTimeout(update, 100);
+      };
+      server.watcher.on('all', changed);
+      // Observe only the top level for newly created content roots/files.
+      const rootWatcher = fs.watch(root, (_event, name) => {
+        if (!name || name.startsWith('.') || excluded.has(name)) return;
+        const source = path.join(root, name);
+        if (fs.existsSync(source)) server.watcher.add(source);
+        if (fs.existsSync(source) && fs.statSync(source).isDirectory()) {
+          clearTimeout(timer);
+          timer = setTimeout(update, 100);
+        } else changed(_event, source);
       });
+      rootWatcher.on('error', (error) =>
+        server.config.logger.error(String(error)),
+      );
+      const dispose = () => {
+        disposed = true;
+        clearTimeout(timer);
+        rootWatcher.close();
+        server.watcher.off('all', changed);
+      };
+      server.httpServer?.once('close', dispose);
     },
   };
 }

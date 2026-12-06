@@ -3,6 +3,7 @@ import {computed, onMounted, onUnmounted, ref, watch} from 'vue';
 import {useRoute} from 'vitepress';
 import HighlightedEditor from './HighlightedEditor.vue';
 import {createSandboxWorker} from './sandbox';
+import {compileTypeScript} from '../worker-tasks';
 type Language = 'javascript' | 'typescript' | 'python';
 const props = withDefaults(
   defineProps<{
@@ -125,7 +126,9 @@ async function testAll() {
 }
 let worker: ReturnType<typeof createSandboxWorker> | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
+let compileRequest: AbortController | undefined;
 function cleanup() {
+  compileRequest?.abort();
   worker?.terminate();
   worker = undefined;
   clearTimeout(timer);
@@ -205,32 +208,13 @@ async function run() {
     }, 30000);
     let executable = code.value;
     if (language.value === 'typescript') {
-      const module = await import('typescript/lib/typescript.js');
+      compileRequest = new AbortController();
+      executable = await compileTypeScript(executable, compileRequest.signal);
       if (worker !== current) return;
-      const ts = module.default || module;
-      const compiled = ts.transpileModule(executable, {
-        compilerOptions: {
-          target: ts.ScriptTarget.ES2022,
-          module: ts.ModuleKind.None,
-        },
-        reportDiagnostics: true,
-      });
-      const errors =
-        compiled.diagnostics?.filter(
-          (item) => item.category === ts.DiagnosticCategory.Error,
-        ) || [];
-      if (errors.length)
-        throw new SyntaxError(
-          errors
-            .map((item) =>
-              ts.flattenDiagnosticMessageText(item.messageText, '\n'),
-            )
-            .join('\n'),
-        );
-      executable = compiled.outputText;
     }
     current.postMessage({code: executable, input: input.value});
   } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') return;
     cleanup();
     output.value.push(
       `无法运行：${error instanceof Error ? error.message : String(error)}`,

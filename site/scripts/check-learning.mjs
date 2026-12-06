@@ -12,10 +12,14 @@ import {topics, topicFor} from '../.vitepress/topics.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const memory = new Map();
+const writes = [];
 globalThis.window = {};
 globalThis.localStorage = {
   getItem: (key) => memory.get(key) ?? null,
-  setItem: (key, value) => memory.set(key, value),
+  setItem: (key, value) => {
+    writes.push(key);
+    memory.set(key, value);
+  },
 };
 const source = '/notes/计算机基础/计算机网络/HTTP';
 memory.set(
@@ -30,6 +34,21 @@ const learning = useLearning();
 assert.equal(articlePath('/me' + encodeURI(source) + '.html#历史发展'), source);
 assert.equal(learning.bookmarked(source), true);
 learning.visit('/me' + encodeURI(source) + '.html', 'HTTP');
+learning.update(source, 42, 1800, '历史发展');
+assert.ok(writes.at(-1).startsWith('cs-reading-v1:'));
+const writeCount = writes.length;
+learning.update(source, 42, 1800, '历史发展');
+assert.equal(
+  writes.length,
+  writeCount,
+  'identical positions must not write storage',
+);
+learning.update(source, 43, 1900, '历史发展');
+assert.equal(
+  writes.at(-1),
+  'cs-reading-v1:' + source,
+  'scroll updates must not serialize the whole learning library',
+);
 learning.update(source, 42, 1800, '历史发展');
 learning.toggleDone(source, 'HTTP');
 assert.equal(learning.entry(source).status, 'done');

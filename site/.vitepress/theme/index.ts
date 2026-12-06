@@ -9,6 +9,10 @@ export default {
   Layout,
   enhanceApp({app}) {
     app.component(
+      'AnimatedMedia',
+      defineAsyncComponent(() => import('./components/AnimatedMedia.vue')),
+    );
+    app.component(
       'MermaidDiagram',
       defineAsyncComponent(() => import('./components/MermaidDiagram.vue')),
     );

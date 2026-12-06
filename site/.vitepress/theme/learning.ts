@@ -81,9 +81,37 @@ export function parseLearning(value: unknown): LearningData {
     ],
   };
 }
+const readingKey = (path: string) => 'cs-reading-v1:' + path;
+let lastSaved = '';
+function saveReading(entry: LearningEntry) {
+  try {
+    const value = JSON.stringify({
+      progress: entry.progress,
+      position: entry.position,
+      heading: entry.heading,
+    });
+    if (localStorage.getItem(readingKey(entry.path)) !== value)
+      localStorage.setItem(readingKey(entry.path), value);
+    storageAvailable.value = true;
+  } catch {
+    storageAvailable.value = false;
+  }
+}
 function persist() {
   try {
-    localStorage.setItem(key, JSON.stringify(state.value));
+    const value = JSON.stringify({
+      ...state.value,
+      entries: state.value.entries.map((entry) => ({
+        ...entry,
+        progress: 0,
+        position: 0,
+        heading: '',
+      })),
+    });
+    if (lastSaved !== value) {
+      localStorage.setItem(key, value);
+      lastSaved = value;
+    }
     storageAvailable.value = true;
   } catch {
     storageAvailable.value = false;
@@ -94,8 +122,28 @@ export function loadLearning() {
   loaded = true;
   try {
     const current = localStorage.getItem(key);
-    if (current) state.value = parseLearning(JSON.parse(current));
-    else {
+    if (current) {
+      const parsed = parseLearning(JSON.parse(current));
+      for (const entry of parsed.entries) {
+        try {
+          const position = JSON.parse(
+            localStorage.getItem(readingKey(entry.path)) || 'null',
+          );
+          if (
+            position &&
+            [position.progress, position.position].every(Number.isFinite)
+          ) {
+            entry.progress = Math.max(0, Math.min(100, position.progress));
+            entry.position = Math.max(0, Math.min(1e7, position.position));
+            entry.heading =
+              typeof position.heading === 'string'
+                ? position.heading.slice(0, 200)
+                : '';
+          } else saveReading(entry);
+        } catch {}
+      }
+      state.value = parsed;
+    } else {
       const legacy = JSON.parse(
         localStorage.getItem('interview-reader-v1') || '{}',
       );
@@ -141,8 +189,14 @@ export function useLearning() {
   ) {
     const current = entry(path);
     if (!current) return;
+    if (
+      current.progress === progress &&
+      current.position === position &&
+      current.heading === heading
+    )
+      return;
     Object.assign(current, {progress, position, heading});
-    persist();
+    saveReading(current);
   }
   function toggleDone(path: string, title: string) {
     if (!entry(path)) visit(path, title);
@@ -165,6 +219,7 @@ export function useLearning() {
   }
   function importData(value: unknown) {
     state.value = parseLearning(value);
+    state.value.entries.forEach(saveReading);
     persist();
   }
   return {

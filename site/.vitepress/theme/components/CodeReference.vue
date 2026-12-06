@@ -3,6 +3,7 @@ import {computed, ref, onMounted, onUnmounted, watch, nextTick} from 'vue';
 import {useRoute, useData} from 'vitepress';
 import HighlightedEditor from './HighlightedEditor.vue';
 import {codeReferenceFromUrl, type CodeSource} from '../links';
+import {loadCode} from '../payload-client';
 const route = useRoute();
 const {site} = useData();
 const opened = ref(false);
@@ -154,9 +155,8 @@ async function open(url: URL, link?: HTMLAnchorElement, updateUrl = true) {
   await nextTick();
   panel.value?.focus({preventScroll: true});
   try {
-    const {data: codes} = await import('../code-sources.data.mts');
+    const code = await loadCode(source);
     if (request !== serial) return;
-    const code = codes[source];
     if (!code) throw new Error('未找到这份源码，请检查文章中的代码路径。');
     entry.value = code;
     draft.value = code.source;

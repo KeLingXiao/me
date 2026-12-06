@@ -38,7 +38,6 @@ export default defineConfig({
     },
     optimizeDeps: {
       entries: ['.vitepress/theme/index.ts'],
-      include: ['typescript/lib/typescript.js'],
     },
   },
   head: [

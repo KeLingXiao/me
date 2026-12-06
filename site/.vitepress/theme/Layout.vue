@@ -67,29 +67,51 @@ let positionTimer: ReturnType<typeof setTimeout> | undefined;
 let ready = false;
 let lastPosition = 0;
 let lastHeading = '';
+let scrollFrame = 0;
+let headingPositions: {top: number; title: string}[] = [];
+let contentBottom = 0;
+let contentObserver: ResizeObserver | undefined;
+function measureReading() {
+  const content = document.querySelector<HTMLElement>(
+    '.VPDoc .content-container',
+  );
+  contentBottom = content
+    ? content.getBoundingClientRect().bottom + window.scrollY
+    : 0;
+  headingPositions = [
+    ...document.querySelectorAll<HTMLElement>(
+      '.VPDoc .vp-doc h2,.VPDoc .vp-doc h3',
+    ),
+  ].map((h) => ({
+    top: h.getBoundingClientRect().top + window.scrollY,
+    title: h.textContent?.replace(/\s*#$/, '').trim() || '',
+  }));
+  updateProgress();
+}
+function scheduleScroll() {
+  if (!scrollFrame)
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = 0;
+      onScroll();
+    });
+}
+
 function savePosition() {
   if (!activePath || resume.value) return;
   learning.update(activePath, progress.value, lastPosition, lastHeading);
-  try {
-    localStorage.setItem(
-      'reader-position:' + activePath,
-      String(window.scrollY),
-    );
-  } catch {}
 }
 function onScroll() {
   if (!activePath) return;
   updateProgress();
   lastPosition = window.scrollY;
-  const headings = [
-    ...document.querySelectorAll('.VPDoc .vp-doc h2, .VPDoc .vp-doc h3'),
-  ];
-  lastHeading =
-    headings
-      .filter((h) => h.getBoundingClientRect().top < 160)
-      .at(-1)
-      ?.textContent?.replace(/\s*#$/, '')
-      .trim() || '';
+  let low = 0,
+    high = headingPositions.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (headingPositions[middle].top < window.scrollY + 160) low = middle + 1;
+    else high = middle;
+  }
+  lastHeading = headingPositions[low - 1]?.title || '';
   clearTimeout(positionTimer);
   positionTimer = setTimeout(savePosition, 250);
 }
@@ -116,13 +138,12 @@ function persist() {
 }
 function updateProgress() {
   if (!activePath) {
+    contentObserver?.disconnect();
+    headingPositions = [];
     progress.value = 0;
     return;
   }
-  const end =
-    document.querySelector('.VPDoc .content-container')?.getBoundingClientRect()
-      .bottom ?? 0;
-  const total = end + window.scrollY - window.innerHeight;
+  const total = contentBottom - window.innerHeight;
   progress.value =
     total <= 0
       ? 100
@@ -139,19 +160,27 @@ async function trackPage() {
   lastPosition = 0;
   lastHeading = '';
   if (!activePath) {
+    contentObserver?.disconnect();
+    headingPositions = [];
     progress.value = 0;
     return;
   }
   learning.visit(activePath, article.value!.title);
   try {
     const position =
-      learning.entry(activePath)?.position ||
+      learning.entry(activePath)?.position ??
       Number(localStorage.getItem('reader-position:' + activePath));
     if (Number.isFinite(position) && position > 200 && !window.location.hash)
       resume.value = position;
   } catch {}
   persist();
-  updateProgress();
+  contentObserver?.disconnect();
+  measureReading();
+  const content = document.querySelector('.VPDoc .content-container');
+  if (content) {
+    contentObserver = new ResizeObserver(measureReading);
+    contentObserver.observe(content);
+  }
 }
 function toggleBookmark() {
   learning.toggleBookmark(route.path, article.value?.title || page.value.title);
@@ -172,7 +201,7 @@ function toggleSidebar() {
 function setSize(delta: number) {
   size.value = Math.min(22, Math.max(14, size.value + delta));
   persist();
-  nextTick(updateProgress);
+  nextTick(measureReading);
 }
 function top() {
   window.scrollTo({
@@ -201,8 +230,8 @@ onMounted(() => {
   window.addEventListener('pagehide', savePosition);
   ready = true;
   trackPage();
-  window.addEventListener('scroll', onScroll, {passive: true});
-  window.addEventListener('resize', updateProgress);
+  window.addEventListener('scroll', scheduleScroll, {passive: true});
+  window.addEventListener('resize', measureReading);
   window.addEventListener('keydown', escape);
 });
 watch(
@@ -215,13 +244,15 @@ watch(
   {flush: 'pre'},
 );
 onUnmounted(() => {
+  cancelAnimationFrame(scrollFrame);
+  contentObserver?.disconnect();
   pageMotion.stop();
   motionPreference?.removeEventListener('change', updateMotionPreference);
   clearTimeout(positionTimer);
   savePosition();
   window.removeEventListener('pagehide', savePosition);
-  window.removeEventListener('scroll', onScroll);
-  window.removeEventListener('resize', updateProgress);
+  window.removeEventListener('scroll', scheduleScroll);
+  window.removeEventListener('resize', measureReading);
   window.removeEventListener('keydown', escape);
 });
 </script>

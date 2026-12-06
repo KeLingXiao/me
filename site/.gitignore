@@ -6,3 +6,5 @@ code/
 .vitepress/generated/
 
 public/optimized-images/
+
+public/data/

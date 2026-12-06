@@ -6,6 +6,8 @@ const checks = [
   'check-runner.mjs',
   'check-generated-files.mjs',
   'check-performance.mjs',
+  'check-interaction-upgrades.mjs',
+  'check-development-sync.mjs',
   'check-sync.mjs',
   'check-reference-links.mjs',
   'check-learning.mjs',

@@ -49,8 +49,17 @@ let watch,
   id = 0;
 const timers = new Map();
 const highlighted = [];
+let intersection;
 const sandbox = {
   exports: {},
+  AbortController,
+  IntersectionObserver: class {
+    constructor(callback) {
+      intersection = callback;
+    }
+    observe() {}
+    disconnect() {}
+  },
   defineProps: () => props,
   defineEmits: () => () => {},
   setTimeout: (fn) => {
@@ -61,7 +70,7 @@ const sandbox = {
   require(name) {
     if (name === 'vue')
       return {
-        ref: (value) => ({value}),
+        ref: (value) => ({value: value ?? {}}),
         computed: (fn) => ({
           get value() {
             return fn();
@@ -71,14 +80,12 @@ const sandbox = {
         onMounted: (fn) => (mounted = fn),
         onUnmounted: (fn) => (unmounted = fn),
       };
-    if (name === './highlighter')
+    if (name === '../worker-tasks')
       return {
-        highlighter: Promise.resolve({
-          codeToHtml: (text) => {
-            highlighted.push(text);
-            return text;
-          },
-        }),
+        highlightCode: async ({code}) => {
+          highlighted.push(code + '\n');
+          return code;
+        },
       };
     throw new Error(name);
   },
@@ -93,6 +100,13 @@ vm.runInNewContext(
   sandbox,
 );
 await mounted();
+assert.equal(
+  highlighted.length,
+  0,
+  'offscreen editors do not initialize highlighters',
+);
+intersection([{isIntersecting: true}]);
+await new Promise((resolve) => setImmediate(resolve));
 for (const value of ['a', 'ab', 'abc']) {
   props.modelValue = value;
   watch();

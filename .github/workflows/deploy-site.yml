@@ -46,6 +46,23 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Restore optimized image cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            site/.vitepress/cache/image-manifest.json
+            site/public/optimized-images
+          key: images-v4-${{ runner.os }}-${{ hashFiles('site/scripts/lib/image-pipeline.mjs', 'site/pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            images-v4-${{ runner.os }}-${{ hashFiles('site/scripts/lib/image-pipeline.mjs', 'site/pnpm-lock.yaml') }}-
+
+      - name: Ensure animation encoder
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+
       - name: Build site
         run: pnpm docs:build
 

@@ -1,23 +1,24 @@
-import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {cachedGitLog} from '../content/git-history.ts';
 export default {
   watch: ['../../../.git/logs/HEAD', '../../../.git/refs/heads/**'],
   load() {
     const counts: Record<string, number> = {};
     let available = true;
     try {
-      const log = execFileSync('git', ['log', '--format=%cI', '--no-merges'], {
-        cwd: new URL('../../../', import.meta.url),
-        encoding: 'utf8',
-        maxBuffer: 8 * 1024 * 1024,
+      const log = cachedGitLog(
+        fileURLToPath(new URL('../../../', import.meta.url)),
+        ['log', '--format=%cI', '--no-merges'],
+      );
+      const formatter = new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'Asia/Tokyo',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
       });
       for (const line of log.trim().split('\n')) {
         if (!line) continue;
-        const date = new Intl.DateTimeFormat('sv-SE', {
-          timeZone: 'Asia/Tokyo',
-          year: 'numeric',
-          month: '2-digit',
-          day: '2-digit',
-        }).format(new Date(line));
+        const date = formatter.format(new Date(line));
         counts[date] = (counts[date] || 0) + 1;
       }
     } catch {

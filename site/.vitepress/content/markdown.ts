@@ -7,7 +7,12 @@ interface MarkdownOptions {
   publicDirectory: string;
   codeReference: ReturnType<typeof createCodeReferences>['resolve'];
   publishMarkdown: (source: string) => void;
-  optimizedImage?: (source: string) => string | null;
+  dependency?: (file: string) => void;
+  optimizedImage?: (
+    source: string,
+    label?: string,
+    href?: string,
+  ) => string | null;
 }
 // Converts article links; publishing referenced documents is delegated to the caller.
 export function createMarkdownTransformer({
@@ -16,6 +21,7 @@ export function createMarkdownTransformer({
   codeReference,
   publishMarkdown,
   optimizedImage,
+  dependency,
 }: MarkdownOptions) {
   function prepareMarkdown(content: string, source: string) {
     // 只处理 Markdown 正文，代码围栏保持原样。
@@ -38,8 +44,11 @@ export function createMarkdownTransformer({
                     decodeURI(href.split(/[?#]/)[0]),
                   );
                   const relative = path.relative(root, resolved);
-                  const optimized = image ? optimizedImage?.(resolved) : null;
-                  if (optimized) return `![${label}](${optimized})`;
+                  dependency?.(resolved);
+                  const optimized = image
+                    ? optimizedImage?.(resolved, label, href)
+                    : null;
+                  if (optimized) return optimized;
                   const publicAsset = path.relative(publicDirectory, resolved);
                   if (
                     image &&
@@ -90,6 +99,7 @@ export function createMarkdownTransformer({
                       '..',
                       decodeURI(href.split('#')[0]),
                     );
+                    dependency?.(repaired);
                     if (fs.existsSync(repaired) && repaired.startsWith(root)) {
                       return `${image}[${label}](../${href})`;
                     }

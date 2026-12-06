@@ -2,6 +2,7 @@
 import {nextTick, onMounted, onUnmounted, ref, watch} from 'vue';
 import {useData, useRoute} from 'vitepress';
 import {codeReferenceFromUrl, normalizePage} from '../links';
+import {loadPreview} from '../payload-client';
 
 type Kind = 'article' | 'section' | 'code' | 'resource' | 'external';
 type Card = {
@@ -71,17 +72,12 @@ async function show(link: HTMLAnchorElement) {
       kind: 'code',
       title: text || code?.name || '代码参考',
       summary: code
-        ? `${code.language} · ${code.source.split('\n').length} 行 · 可编辑`
+        ? `${code.language} · ${code.lines} 行 · 可编辑`
         : '点击在当前文章旁查看代码。',
       detail: source,
       href: link.href,
       code: source,
-      snippet: code?.source
-        .trim()
-        .split('\n')
-        .slice(0, 6)
-        .join('\n')
-        .slice(0, 600),
+      snippet: code?.snippet,
       action: '打开右侧编辑器',
     };
   } else if (!internal) {
@@ -95,14 +91,11 @@ async function show(link: HTMLAnchorElement) {
       action: '在新标签页打开',
     };
   } else {
-    const {data: previews} = await import('../page-previews.data.mts');
     const withinSite = url.pathname.startsWith(site.value.base);
     const path = withinSite
       ? url.pathname.slice(site.value.base.length - 1)
       : url.pathname;
-    const entry = withinSite
-      ? previews.find((item) => normalizePage(item.url) === normalizePage(path))
-      : undefined;
+    const entry = withinSite ? await loadPreview(path) : undefined;
     const hash = decode(url.hash.slice(1));
     const section = hash
       ? entry?.sections?.find((item) => decode(item.id) === hash)

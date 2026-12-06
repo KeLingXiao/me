@@ -1,5 +1,7 @@
 import {createContentLoader} from 'vitepress';
-import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {cachedGitLog} from '../content/git-history.ts';
+import {cachedBuild} from '../content/build-cache.ts';
 import {topicFor} from '../topics';
 
 export interface Preview {
@@ -14,14 +16,14 @@ export interface Preview {
 }
 export declare const data: Preview[];
 
-export default createContentLoader('notes/**/*.md', {
+const loader = createContentLoader('notes/**/*.md', {
   includeSrc: true,
   render: true,
   transform(pages): Preview[] {
     const dates = new Map<string, string>();
     try {
-      const log = execFileSync(
-        'git',
+      const log = cachedGitLog(
+        fileURLToPath(new URL('../../../', import.meta.url)),
         [
           '-c',
           'core.quotepath=false',
@@ -31,11 +33,6 @@ export default createContentLoader('notes/**/*.md', {
           '--',
           '*.md',
         ],
-        {
-          cwd: new URL('../../../', import.meta.url),
-          encoding: 'utf8',
-          maxBuffer: 8 * 1024 * 1024,
-        },
       );
       let date = '';
       for (const line of log.split(/\r?\n/)) {
@@ -139,3 +136,11 @@ export default createContentLoader('notes/**/*.md', {
       });
   },
 });
+
+export default {
+  ...loader,
+  load() {
+    const root = fileURLToPath(new URL('../../../', import.meta.url));
+    return cachedBuild(root, 'previews', 'preview-v2', () => loader.load());
+  },
+};

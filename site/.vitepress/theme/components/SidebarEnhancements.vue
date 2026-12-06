@@ -115,7 +115,16 @@ onMounted(() => {
   window.addEventListener('pointercancel', stop);
 });
 watch(() => route.path, sync, {flush: 'post'});
-watch(state, annotate, {deep: true});
+watch(
+  () => [
+    state.value.bookmarks.map((item) => item.path).join('\n'),
+    state.value.entries
+      .filter((item) => item.status === 'done')
+      .map((item) => item.path)
+      .join('\n'),
+  ],
+  annotate,
+);
 onUnmounted(() => {
   stop();
   clearTimeout(timer);

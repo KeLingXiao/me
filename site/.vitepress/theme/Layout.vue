@@ -13,7 +13,7 @@ import {
   watch,
   defineAsyncComponent,
 } from 'vue';
-import {data as articles} from './page-previews.data.mts';
+import {data as articles} from './article-meta.data.mts';
 import {topicFor, topicUrl} from '../topics';
 import {articlePath, loadLearning, useLearning} from './learning';
 import SidebarEnhancements from './components/SidebarEnhancements.vue';

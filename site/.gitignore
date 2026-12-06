@@ -4,3 +4,5 @@ node_modules/
 notes/
 code/
 .vitepress/generated/
+
+public/optimized-images/

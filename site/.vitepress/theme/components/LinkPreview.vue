@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {nextTick, onMounted, onUnmounted, ref, watch} from 'vue';
 import {useData, useRoute} from 'vitepress';
-import {data as previews} from '../page-previews.data.mts';
 import {codeReferenceFromUrl, normalizePage} from '../links';
 
 type Kind = 'article' | 'section' | 'code' | 'resource' | 'external';
@@ -96,6 +95,7 @@ async function show(link: HTMLAnchorElement) {
       action: '在新标签页打开',
     };
   } else {
+    const {data: previews} = await import('../page-previews.data.mts');
     const withinSite = url.pathname.startsWith(site.value.base);
     const path = withinSite
       ? url.pathname.slice(site.value.base.length - 1)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {pathToFileURL} from 'node:url';
+import {syncRepository} from '../.vitepress/content/sync.ts';
 import {
   normalizePage,
   codeReferenceFromUrl,
@@ -23,13 +23,7 @@ const generatedNote = path.join(
   path.basename(directory),
   'note.md',
 );
-let sequence = 0;
-const sync = () =>
-  import(
-    pathToFileURL(path.join(site, '.vitepress/repository-menu.ts')).href +
-      '?references=' +
-      sequence++
-  );
+const sync = () => syncRepository(root);
 try {
   fs.writeFileSync(source, 'const value: number = 42\n');
   fs.writeFileSync(note, `# Test\n\n[example](${relativeLink}?run=0#value)\n`);

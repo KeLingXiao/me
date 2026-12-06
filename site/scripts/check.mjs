@@ -1,0 +1,27 @@
+// Run independent checks in child processes; synchronization checks stay serial.
+import {spawnSync} from 'node:child_process';
+import path from 'node:path';
+
+const checks = [
+  'check-runner.mjs',
+  'check-generated-files.mjs',
+  'check-performance.mjs',
+  'check-sync.mjs',
+  'check-reference-links.mjs',
+  'check-learning.mjs',
+  'check-orbit-performance.mjs',
+  'check-page-motion.mjs',
+  'check-home-initialization.mjs',
+];
+let failed = false;
+for (const check of checks) {
+  console.log(`\n[check] ${check}`);
+  const result = spawnSync(
+    process.execPath,
+    ['--experimental-strip-types', path.join(import.meta.dirname, check)],
+    {stdio: 'inherit', cwd: path.resolve(import.meta.dirname, '..')},
+  );
+  if (result.error) console.error(result.error.message);
+  if (result.status !== 0) failed = true;
+}
+process.exitCode = failed ? 1 : 0;

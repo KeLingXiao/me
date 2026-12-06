@@ -1,17 +1,11 @@
 <script setup lang="ts">
 import {withBase} from 'vitepress';
 import {topics} from '../../topics';
-import {data} from '../page-previews.data.mts';
+import {data} from '../home.data.mts';
 import HomeKnowledgeNetwork from './HomeKnowledgeNetwork.vue';
 import UpdateActivity from './UpdateActivity.vue';
-const articles = data.filter((a) => a.topic);
-const latest = [...articles]
-  .sort(
-    (a, b) =>
-      (Date.parse(b.updated) || 0) - (Date.parse(a.updated) || 0) ||
-      a.url.localeCompare(b.url),
-  )
-  .slice(0, 4);
+const articles = data.articles;
+const latest = data.latest;
 const featured = latest[0];
 const featuredSections =
   featured?.sections

@@ -12,3 +12,5 @@ code/
 .pnpm-local/
 .tmp-config/
 pnpm-lock.yaml
+
+public/optimized-images/

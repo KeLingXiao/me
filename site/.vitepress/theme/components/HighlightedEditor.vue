@@ -31,6 +31,13 @@ const warning = ref('');
 const layer = ref<HTMLElement>();
 let active = true;
 let serial = 0;
+let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+function scheduleHighlight() {
+  ++serial;
+  clearTimeout(highlightTimer);
+  highlighted.value = '';
+  highlightTimer = setTimeout(highlight, 120);
+}
 async function highlight() {
   const current = ++serial;
   try {
@@ -54,9 +61,13 @@ function sync(event: Event) {
   }
 }
 onMounted(highlight);
-watch(() => [props.modelValue, props.language], highlight);
+watch(() => [props.modelValue, props.language], scheduleHighlight, {
+  flush: 'sync',
+});
 onUnmounted(() => {
   active = false;
+  ++serial;
+  clearTimeout(highlightTimer);
 });
 </script>
 

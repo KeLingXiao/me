@@ -1,9 +1,4 @@
-export interface CodeSource {
-  path: string;
-  name: string;
-  language: string;
-  source: string;
-}
+export type {CodeSource} from '../shared/code-source';
 
 export function normalizePage(path: string) {
   try {

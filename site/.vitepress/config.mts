@@ -41,7 +41,9 @@ export default defineConfig({
       include: ['typescript/lib/typescript.js'],
     },
   },
-  head: [['link', {rel: 'icon', type: 'image/png', href: '/me/cs-lab.png'}]],
+  head: [
+    ['link', {rel: 'icon', type: 'image/png', href: '/me/cs-lab-icon.png'}],
+  ],
   markdown: {
     lineNumbers: true,
     math: true,
@@ -94,7 +96,7 @@ export default defineConfig({
     },
   },
   themeConfig: {
-    logo: {src: '/cs-lab.png', alt: 'CS Lab 标志'},
+    logo: {src: '/cs-lab-logo.webp', alt: 'CS Lab 标志'},
     nav: [
       {text: '首页', link: '/'},
       {text: '知识图谱', link: '/graph'},

@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import {ref, onMounted, onUnmounted} from 'vue';
 import {withBase} from 'vitepress';
-import {data} from '../page-previews.data.mts';
+import {data} from '../home.data.mts';
 import {CelestialOrbit} from '../celestial-orbit.js';
-const articles = data
-  .filter((a) => a.topic)
-  .sort((a, b) => a.url.localeCompare(b.url));
+const articles = [...data.articles].sort((a, b) => a.url.localeCompare(b.url));
 const canvas = ref<HTMLCanvasElement>();
 const root = ref<HTMLElement>();
 let scrollFrame = 0;
@@ -60,14 +58,17 @@ onMounted(() => {
     for (const body of bodies) {
       const el = links.get(body.particle.article.url);
       if (!el) continue;
+      const {x, y} = body.position;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
       if (el.dataset.caption !== body.particle.caption)
         el.dataset.caption = body.particle.caption;
-      const {x, y} = body.position;
       const transform = `translate3d(${(x - 10).toFixed(1)}px,${(y - 10).toFixed(1)}px,0)`;
       if (transforms.get(el) !== transform) {
         el.style.transform = transform;
         transforms.set(el, transform);
       }
+      // SSR links stay hidden until their first valid star position is applied.
+      if (!el.hasAttribute('data-positioned')) el.dataset.positioned = '';
       // The caption is rigidly attached to its star. Only this shared transform moves.
       // No per-frame layout decisions, viewport clamping or competing CSS transitions.
     }
@@ -136,17 +137,21 @@ canvas:active {
   pointer-events: none;
 }
 .star-links a {
+  visibility: hidden;
   position: absolute;
   left: 0;
   top: 0;
   width: 20px;
   height: 20px;
   border-radius: 50%;
+  pointer-events: none;
+}
+.star-links a[data-positioned] {
+  visibility: visible;
   pointer-events: auto;
 }
 .star-links span {
   opacity: 0.82;
-  visibility: visible;
   position: absolute;
   top: 0;
   left: 24px;
@@ -180,7 +185,6 @@ canvas:active {
 .star-links a:hover span,
 .star-links a:focus-visible span {
   opacity: 1;
-  visibility: visible;
   max-width: 280px;
   border: 1px solid var(--vp-c-border);
   border-radius: 5px;

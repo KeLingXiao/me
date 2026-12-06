@@ -1,6 +1,7 @@
 import type {DefaultTheme} from 'vitepress';
 import {repositoryMenu} from './repository-menu';
 import {topics as knowledgeTopics, topicUrl} from './topics';
+import {groupSidebarArticles, visibleInMenu} from './content/sidebar-groups';
 
 type Item = DefaultTheme.SidebarItem;
 type Article = {text: string; link: string; source: string};
@@ -21,11 +22,7 @@ function collect(items: Item[]) {
     if (item.link) {
       const source = decodeURIComponent(item.link).replace('/notes/', '');
       // 图片资料目录不进入阅读导航；原文仍可通过搜索访问。
-      if (
-        !source.includes('/images/') &&
-        !source.includes('/assets/') &&
-        source !== 'README'
-      ) {
+      if (visibleInMenu(source) && source !== 'README') {
         const title = item.text || '未命名笔记';
         articles.push({
           text: aliases[title] || title.replace(/ 引导页$/, ''),
@@ -42,14 +39,6 @@ collect(repositoryMenu);
 const topics = knowledgeTopics.map((topic) => ({
   ...topic,
   home: topicUrl(topic.id),
-  sections:
-    topic.id === 'ai'
-      ? ([
-          ['模型与 Agent 基础', /模型基础\/|Agent开发\/README/],
-          ['工具、检索与记忆', /Tool&MCP|RAG|Splitter|Loader|Memory/],
-          ['Vibe Coding', /VibeCoding\//],
-        ] as [string, RegExp][])
-      : ([] as [string, RegExp][]),
 }));
 export const topicNavigation = topics
   .filter((topic) => topic.home !== '/')
@@ -81,26 +70,7 @@ for (const topic of topics) {
   const selected = articles.filter((article) =>
     topic.roots.some((root) => article.source.startsWith(root)),
   );
-  const used = new Set<string>();
-  const sections: Item[] = [];
-  for (const [title, pattern] of topic.sections) {
-    const matches = selected.filter(
-      (article) => !used.has(article.link) && pattern.test(article.source),
-    );
-    if (!matches.length) continue;
-    matches.forEach((article) => used.add(article.link));
-    sections.push({
-      text: title,
-      collapsed: matches.length > 6,
-      items: matches.map(({text, link}) => ({text, link})),
-    });
-  }
-  const rest = selected.filter((article) => !used.has(article.link));
-  sections.push(
-    ...rest
-      .filter((article) => article.link !== topic.home)
-      .map(({text, link}) => ({text, link})),
-  );
+  const sections = groupSidebarArticles(selected);
   const menu: Item[] = [
     navigation(),
     {text: topic.title, items: [{text: '主题概览', link: topic.home}]},

@@ -13,13 +13,13 @@ import {
   type MarkdownRecord,
 } from './markdown-cache.ts';
 import {fileURLToPath} from 'node:url';
+import {hiddenMenuDirectories} from './sidebar-groups.ts';
 const excluded = new Set([
   '.github',
   '.pnpm-store',
   '.vscode',
   '.vsocde',
   '_template',
-  'code',
   'site',
   'node_modules',
   'TASK.md',
@@ -111,7 +111,7 @@ export function syncRepository(root: string) {
     markdownCache.set(source, record);
     files.write(target, Buffer.from(record.content));
   }
-  function scan(directory: string): DefaultTheme.SidebarItem[] {
+  function scan(directory: string, visible = true): DefaultTheme.SidebarItem[] {
     const entries = fs
       .readdirSync(directory, {withFileTypes: true})
       .filter(
@@ -126,7 +126,10 @@ export function syncRepository(root: string) {
       const source = path.join(directory, entry.name);
       const relative = path.relative(root, source);
       if (entry.isDirectory()) {
-        const children = scan(source);
+        const children = scan(
+          source,
+          visible && !hiddenMenuDirectories.has(entry.name.toLowerCase()),
+        );
         if (children.length) {
           const overview = children.find((child) => child.text === '概览');
           const remaining = children.filter((child) => child !== overview);
@@ -140,7 +143,7 @@ export function syncRepository(root: string) {
         const target = path.join(destination, relative);
         if (/\.(md|markdown)$/i.test(entry.name)) publishMarkdown(source);
         else assets.copy(source, target);
-        if (/\.(md|markdown)$/i.test(entry.name)) {
+        if (visible && /\.(md|markdown)$/i.test(entry.name)) {
           const stem = entry.name.replace(/\.(md|markdown)$/i, '');
           items.push({
             text: /^readme$/i.test(stem) ? '概览' : cleanTitle(stem),

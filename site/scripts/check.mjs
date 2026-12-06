@@ -15,6 +15,7 @@ const checks = [
   'check-page-motion.mjs',
   'check-home-initialization.mjs',
   'check-diagrams.mjs',
+  'check-sidebar.mjs',
 ];
 let failed = false;
 for (const check of checks) {

@@ -1,0 +1,14 @@
+node_modules/
+notes/
+code/
+.vitepress/dist/
+.vitepress/.temp/
+.vitepress/cache/
+.vitepress/generated/
+**/*.timestamp-*.mjs
+.ci-check/
+.math-install/
+.pnpm-store/
+.pnpm-local/
+.tmp-config/
+pnpm-lock.yaml

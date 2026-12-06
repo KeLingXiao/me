@@ -4,6 +4,7 @@ import {highlightText} from './markdown-highlight';
 import {markdownFileReference} from './markdown-file-reference';
 import {mermaidDiagrams} from './markdown-mermaid';
 import {watchRepository} from './watch-repository';
+import {fileURLToPath} from 'node:url';
 
 export default defineConfig({
   lang: 'zh-CN',
@@ -20,6 +21,19 @@ export default defineConfig({
     'notes/README.md',
   ],
   vite: {
+    resolve: {
+      alias: [
+        {
+          find: /^.*\/VPDocOutlineItem\.vue$/,
+          replacement: fileURLToPath(
+            new URL(
+              './theme/components/ArticleOutlineItem.vue',
+              import.meta.url,
+            ),
+          ),
+        },
+      ],
+    },
     worker: {format: 'es'},
     plugins: [watchRepository()],
     server: {
@@ -131,7 +145,7 @@ export default defineConfig({
         },
       },
     },
-    outline: {label: '本页目录', level: [1, 3]},
+    outline: {label: '本页目录', level: [1, 6]},
     docFooter: {prev: '上一篇', next: '下一篇'},
     sidebarMenuLabel: '目录',
     returnToTopLabel: '返回顶部',

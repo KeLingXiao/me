@@ -11,12 +11,16 @@ const collator = new Intl.Collator('zh-CN', { numeric: true })
 const asset = /\.(?:md|markdown|png|jpe?g|gif|svg|webp|avif|ico|pdf|mp4|webm|mp3|wav)$/i
 const generated = new Set<string>()
 const codeReferences: Record<string, { path: string; name: string; language: string; source: string }> = {}
+function isCodePath(relative: string) {
+  const parts = relative.split(path.sep)
+  return !path.isAbsolute(relative) && !parts.includes('..') && parts.includes('code')
+}
 function codeReference(source: string, relative: string, href: string, article: string) {
   const extension = path.extname(source).slice(1)
   const languages: Record<string, string> = { ts: 'typescript', js: 'javascript', mts: 'typescript', mjs: 'javascript', vue: 'vue', json: 'json', css: 'css', html: 'html', py: 'python', txt: 'text' }
   if (!languages[extension] || !fs.existsSync(source) || !fs.statSync(source).isFile()) return null
   const realSource = fs.realpathSync(source)
-  if (!realSource.startsWith(path.join(root, 'code') + path.sep)) return null
+  if (!isCodePath(path.relative(root, realSource))) return null
   const key = relative.split(path.sep).join('/')
   codeReferences[key] = { path: key, name: path.basename(source), language: languages[extension], source: fs.readFileSync(source, 'utf8') }
   const parameters = new URLSearchParams({ code: key })
@@ -36,7 +40,11 @@ function prepareMarkdown(content: string, source: string) {
       if (/^(?:[a-z]+:|#|\/)/i.test(href)) return match
       const resolved = path.resolve(path.dirname(source), decodeURI(href.split(/[?#]/)[0]))
       const relative = path.relative(root, resolved)
-      if (relative === 'code' || relative.startsWith('code' + path.sep)) {
+      const publicAsset = path.relative(path.join(root, 'site', 'public'), resolved)
+      if (image && !path.isAbsolute(publicAsset) && !publicAsset.startsWith('..') && fs.existsSync(resolved)) {
+        return `![${label}](/${publicAsset.split(path.sep).map(encodeURIComponent).join('/')})`
+      }
+      if (isCodePath(relative)) {
         if (/\.(md|markdown)$/i.test(resolved) && fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
           const target = path.join(destination, relative)
           if (!generated.has(target)) {

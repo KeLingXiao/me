@@ -1,0 +1,8 @@
+{
+  "name": "javascript-examples",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "run": "node --experimental-strip-types"
+  }
+}

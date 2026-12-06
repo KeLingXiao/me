@@ -50,10 +50,10 @@ Node 中模块规范主要使用 CommonJS 和 ESM, CommonJS 使用最为广泛, 
 
 这里我给出上文所提到的所有模块方案的 mini 实现
 
-- [amd](../../code/nodejs/module_impl/amd.js)
-- [cmd](../../code/nodejs/module_impl/cmd.js)
-- [umd](../../code/nodejs/module_impl/umd.js)
-- [commonjs](../../code/nodejs/module_impl/commonjs.js)
+- [amd](./code/module_impl/amd.js)
+- [cmd](./code/module_impl/cmd.js)
+- [umd](./code/module_impl/umd.js)
+- [commonjs](./code/module_impl/commonjs.js)
 
 4. ESM(ECMAScript Modules)
    上面的这些模块规范都是 社区以及第三方规范, 并不是官方规范,而ESM就是 ECMAScript 官方模块机制, 该模块机制被内置到 JS 中无需引用外部模块实现机制, ![ESM 首次在 ES6 中提出](https://262.ecma-international.org/6.0/#sec-modules) 它的设计非常简单 通过 `import/export/export default` 等关键字来进行导入导出, 只要宿主有实现那么该语法即可使用, 现代浏览器大多都支持该写法 包括 NodeJS 也在推荐官方的 ESM
@@ -207,7 +207,7 @@ node --inspect-brk 1.js
     // Launch Program 通过
     {
       "name": "Launch Program",
-      "program": "${workspaceFolder}/code/nodejs/debugger/3.js",
+      "program": "${workspaceFolder}/开发技术/Node.js/code/debugger/3.js",
       "request": "launch",
       "skipFiles": [
         "<node_internals>/**"

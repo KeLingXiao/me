@@ -5,7 +5,7 @@
   "type": "module",
   "packageManager": "pnpm@10.34.5",
   "scripts": {
-    "start": "tsx --env-file-if-exists=../../.env --env-file-if-exists=.env index.mts"
+    "start": "tsx --env-file-if-exists=../../../../.local/.env --env-file-if-exists=.env index.mts"
   },
   "dependencies": {
     "@langchain/core": "^1.2.18",

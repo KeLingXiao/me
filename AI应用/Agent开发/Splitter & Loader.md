@@ -1100,7 +1100,7 @@ Redis 业务涉及 查询完毕在对比的场景下 最好使用 Lua 脚本实�
 
 Document 很简单就是一个数据结构, 我们只须要定义好对应类型 和 字段即可完成, 这里只是简单实现而不是全部功能复刻
 
-代码如下: [Documents](../../code/ai/6.splitter&loader/27-documents.ts)
+代码如下: [Documents](./code/6.splitter&loader/27-documents.ts)
 
 ### Loader
 
@@ -1109,14 +1109,14 @@ Document 很简单就是一个数据结构, 我们只须要定义好对应类型
 ![](./assets/splitter&loader/6.png)
 
 我们实现一下 BaseLoader, 也是非常简单 定义一下 参数接收哪些 还有 契约方法
-代码如下: [BaseLoader](../../code/ai/6.splitter&loader/28-Loader.ts)
+代码如下: [BaseLoader](./code/6.splitter&loader/28-Loader.ts)
 
 而子类实现也是非常简单, 主要流程就是 读取 -> 解析 -> 转换为 Document, 下面给出 较又代表性的 Loader
 
-- [TextLoader](../../code/ai/6.splitter&loader/29-TextLoader.ts)
-- [JSONLoader](../../code/ai/6.splitter&loader/30-JSONLoader.ts)
-- [CSVLoader](../../code/ai/6.splitter&loader/31-CSVLoader.ts)
-- [DirectoryLoader](../../code/ai/6.splitter&loader/32-DirectoryLoader.ts)
+- [TextLoader](./code/6.splitter&loader/29-TextLoader.ts)
+- [JSONLoader](./code/6.splitter&loader/30-JSONLoader.ts)
+- [CSVLoader](./code/6.splitter&loader/31-CSVLoader.ts)
+- [DirectoryLoader](./code/6.splitter&loader/32-DirectoryLoader.ts)
 
 ### Splitter
 
@@ -1125,9 +1125,9 @@ TextSplitter 和 Loader 设计思想是相同的, 通过 TextSplitter 抽象类�
 ![](./assets/splitter&loader/7.png)
 
 可以看到上图 TextSplitter 方法较多, 你可以理解一下
-代码如下: [TextSplitter](../../code/ai/6.splitter&loader/33-TextSplitter.ts)
+代码如下: [TextSplitter](./code/6.splitter&loader/33-TextSplitter.ts)
 
 TextSplitter 的 子类涉及到一些算法, 可以了解一些, 递归/贪心
 
-- [CharacterTextSplitter](../../code/ai/6.splitter&loader/35-CharacterTextSplitter.ts)
-- [RecursiveCharacterTextSplitter](../../code/ai/6.splitter&loader/36-RecursiveCharacterTextSplitter.ts)
+- [CharacterTextSplitter](./code/6.splitter&loader/35-CharacterTextSplitter.ts)
+- [RecursiveCharacterTextSplitter](./code/6.splitter&loader/36-RecursiveCharacterTextSplitter.ts)

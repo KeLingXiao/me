@@ -20,3 +20,19 @@ dist/
 !site/.vitepress/config.mts
 .ci-check/
 .pnpm-local/
+
+# Topic-local code outputs
+.env.*
+!.env.example
+**/response-tool.json
+**/response.md
+**/ebook-rag-manifest*.json
+!开发技术/Node.js/code/fanyi/fanyi.config.mts
+!AI应用/Agent开发/code/response-tool.json
+!AI应用/Agent开发/code/ebook-rag-manifest.json
+
+# Private local tasks, environment and reference materials
+.local/
+
+# Vite configuration and data-loader compilation cache
+site/.vitepress/**/*.timestamp-*.mjs

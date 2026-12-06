@@ -89,7 +89,7 @@ node --enable-source-maps ./dist/nodejs/sourcemap/index.jsS
 
 source-map-support 作用就是 让 NodeJS 运行时读取 sourcemap 并且 重写一下 `Error.prepareStackTrace` 方法
 
-具体实现在 [source-map-support](../../code/nodejs/source-map-support/index.ts)
+具体实现在 [source-map-support](./code/source-map-support/index.ts)
 
 1. 具体思路
 1. 重写 `Error.prepareStackTrace` 方法 主要就是 替换路径信息(其他方法都是为 重写路径信息而服务的)

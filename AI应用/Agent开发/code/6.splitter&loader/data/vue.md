@@ -12,10 +12,10 @@ Vue2 采用 `Object.defineProperty` API 来实现数据劫持, 相关实现方�
 - 无法监听新增或删除属性
 - 不支持 ES6 新型数据结构
 
-这里我们实现了一个简单的 [defineReactive](../../../../code/vue/1.Responsive/vue2-defineReactiveV1.js) 函数, 由于需要重写 `getter/setter` 所以性能差, 另外对数组 实现函数劫持, 另外 对于 ES6 Map/Set 数据结构不支持
+这里我们实现了一个简单的 [defineReactive](../../../../../开发技术/前端/框架/vue/code/1.Responsive/vue2-defineReactiveV1.js) 函数, 由于需要重写 `getter/setter` 所以性能差, 另外对数组 实现函数劫持, 另外 对于 ES6 Map/Set 数据结构不支持
 
 ---
 
 Vue3 采用 `ES6 Proxy` 天生支持 对 新增/删除 等属性 进行劫持
 Proxy 无需重写属性 而是 增加一层代理, 是对象级的劫持 所以不会涉及到 无法监听 新增/删除 属性无法监听, 同时 支持 数组劫持
-这里我们简单的实现一个 Vue3 的 [Reactive](../../../../code/vue/1.Responsive/vue3-reactive.js) 代理方法
+这里我们简单的实现一个 Vue3 的 [Reactive](../../../../../开发技术/前端/框架/vue/code/1.Responsive/vue3-reactive.js) 代理方法

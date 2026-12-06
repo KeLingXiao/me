@@ -12,7 +12,7 @@ pnpm run run 3.rag/2.rag.mts seed
 pnpm run rag:book
 ```
 
-Windows PowerShell 可用 `Copy-Item .env.example .env`。命令应从本目录执行；启动脚本先加载旧 `code/.env`，再加载本目录 `.env`。`.env.example` 只包含变量名，不含密钥。
+Windows PowerShell 可用 `Copy-Item .env.example .env`。命令应从本目录执行；启动脚本先加载仓库 `.local/.env`，再加载本目录 `.env`。`.env.example` 只包含变量名，不含密钥。
 
 - `1.tool/`：模型工具调用；运行时可能调用模型 API 并生成响应文件。
 - `2.mcp/`：MCP 服务端、客户端和适配器。客户端示例需要对应服务已启动，地址和权限见具体源码。

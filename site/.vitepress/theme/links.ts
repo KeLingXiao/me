@@ -6,10 +6,14 @@ export function normalizePage(path: string) {
 }
 
 export function codeReferenceFromUrl(url: URL, base: string) {
+  const isCode = (value: string) => !value.startsWith('/') && !value.includes('\\') && !value.split('/').includes('..') && value.split('/').includes('code')
   const source = url.searchParams.get('code')
-  if (source?.startsWith('code/')) return source
-  if (url.pathname.startsWith(base + 'code/')) {
-    try { return 'code/' + decodeURIComponent(url.pathname.slice((base + 'code/').length)).replace(/\.source\.html$/, '') }
+  if (source && isCode(source)) return source
+  if (url.pathname.startsWith(base)) {
+    try {
+      const relative = decodeURIComponent(url.pathname.slice(base.length)).replace(/\.source\.html$/, '')
+      return isCode(relative) ? relative : null
+    }
     catch { return null }
   }
   return null

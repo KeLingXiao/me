@@ -5,9 +5,9 @@
   "type": "module",
   "packageManager": "pnpm@10.34.5",
   "scripts": {
-    "run": "tsx --env-file-if-exists=../.env --env-file-if-exists=.env",
-    "tool": "tsx --env-file-if-exists=../.env --env-file-if-exists=.env 1.tool/1.tool.mts",
-    "rag:book": "tsx --env-file-if-exists=../.env --env-file-if-exists=.env 4.rag-book/index.mts"
+    "run": "tsx --env-file-if-exists=../../../.local/.env --env-file-if-exists=.env",
+    "tool": "tsx --env-file-if-exists=../../../.local/.env --env-file-if-exists=.env 1.tool/1.tool.mts",
+    "rag:book": "tsx --env-file-if-exists=../../../.local/.env --env-file-if-exists=.env 4.rag-book/index.mts"
   },
   "dependencies": {
     "@langchain/classic": "^1.0.57",

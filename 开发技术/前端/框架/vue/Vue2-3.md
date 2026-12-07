@@ -334,7 +334,13 @@ state.name = "a1";
 
 Vue2 响应式系统核心角色就是 **Observer, Dep, Wathcer**, 其中 Observer 负责将数据转换为响应式, Dep 负责 管理响应式数据订阅者, Watcher 负责 执行函数, 收集依赖, 执行依赖
 
-![](./assets/1.png)
+```mermaid
+flowchart LR
+  Observer -->|defineProperty| Getter[属性 getter/setter]
+  Getter --> Dep
+  Dep --> Watcher
+  Watcher -->|读取属性并收集依赖| Getter
+```
 
 从图中你可以非常直观的看出来 每个函数 只负责一件事情
 
@@ -461,13 +467,27 @@ class Watcher {
 
 具体的 流程图如下, 下面是 依赖收集的流程
 
-![](./assets/2.png)
+```mermaid
+flowchart LR
+  A[执行 Watcher] --> B[设置 Dep.target]
+  B --> C[读取响应式属性]
+  C --> D[getter 调用 dep.depend]
+  D --> E[建立 Dep 与 Watcher 订阅关系]
+  E --> F[恢复 Dep.target]
+```
 
 这里是 更新后通知订阅者的流程
 
 Vue 2 的普通 Watcher 并不是立即执行 而是将 task 放入 调度队列, 后续统一处理, 其他 Watcher 也有不同的更新策略
 
-![](./assets/3.png)
+```mermaid
+flowchart LR
+  A[修改响应式属性] --> B[setter 更新值]
+  B --> C[dep.notify]
+  C --> D[Watcher.update]
+  D --> E[调度队列去重]
+  E --> F[异步执行 Watcher 更新视图]
+```
 
 #### 数组依赖收集(TODO)
 
@@ -501,7 +521,15 @@ Vue3 采用 Proxy 对象级代理, 所以不会出现通过 属性代理的方�
 1. Vue3 依赖关系
 
 如下所示 下面就是 Vue3 的依赖关系
-![](./assets/4.png)
+```mermaid
+flowchart LR
+  A[读取 Proxy 属性] --> B[track 收集当前 effect]
+  B --> C[targetMap]
+  C --> D[属性 key 对应的依赖集合]
+  E[修改 Proxy 属性] --> F[trigger]
+  F --> D
+  D --> G[调度或执行 effect]
+```
 
 #### reactive
 
@@ -572,7 +600,7 @@ flowchart TD
 trigger 通过 targetMap 来查找 原始对象 key 中的 effect 集合, 最后就是 直接调用 runner 执行, 但是要注意一个点如果 当前执行的 runner 就是当前的 activeEffect 则跳过, 不然会陷入 栈溢出
 
 ```ts
-![](./code)[](./code/1.Responsive/vue3-trigger.js)
+![](./code/1.Responsive/vue3-trigger.js)
 ```
 
 #### Vue3 响应系统 实现
@@ -580,7 +608,7 @@ trigger 通过 targetMap 来查找 原始对象 key 中的 effect 集合, 最后
 这里我们将代码组合一下实现一个 建议版的 Vue3 响应系统
 
 ```js
-![](./code/vue3-reactive-effect.mjs)
+![](./code/1.Responsive/vue3-reactive-effect.mjs)
 ```
 
 #### ref 依赖收集
@@ -588,7 +616,7 @@ trigger 通过 targetMap 来查找 原始对象 key 中的 effect 集合, 最后
 ref 的依赖收集并不依靠 Proxy API 而是根据 get/set 访问器来实现的, 下面我们实现一个 简易版本的 ref
 
 ```js
-![](./code/vue3-ref.mjs)
+![](./code/1.Responsive/vue3-ref.mjs)
 ```
 
 #### Vue3 数组依赖收集

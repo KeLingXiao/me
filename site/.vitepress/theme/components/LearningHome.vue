@@ -50,7 +50,11 @@ function search() {
 <template>
   <div class="universe-home">
     <div class="background-stars" aria-hidden="true">
-      <span v-for="(star, index) in backgroundStars" :key="index" :style="star" />
+      <span
+        v-for="(star, index) in backgroundStars"
+        :key="index"
+        :style="star"
+      />
     </div>
     <header class="header">
       <a class="brand" :href="withBase('/')">

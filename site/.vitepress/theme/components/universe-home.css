@@ -16,13 +16,16 @@
   border-radius: 50%;
   background: #e4edff;
   opacity: var(--star-opacity);
-  box-shadow: 0 0 6px #b9c8fac0, 0 0 14px #91b4ff50;
+  box-shadow:
+    0 0 6px #b9c8fac0,
+    0 0 14px #91b4ff50;
   animation: background-star-twinkle 5s ease-in-out infinite;
   transform-origin: center;
 }
 
 @keyframes background-star-twinkle {
-  0%, 100% {
+  0%,
+  100% {
     opacity: calc(var(--star-opacity) * 0.2);
     transform: scale(0.7);
     box-shadow: 0 0 3px #b9c8fa50;
@@ -30,12 +33,16 @@
   50% {
     opacity: var(--star-opacity);
     transform: scale(1.35);
-    box-shadow: 0 0 8px #cbdcffdd, 0 0 18px #91b4ff80;
+    box-shadow:
+      0 0 8px #cbdcffdd,
+      0 0 18px #91b4ff80;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .background-stars span { animation: none; }
+  .background-stars span {
+    animation: none;
+  }
 }
 
 a {

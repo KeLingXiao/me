@@ -20,12 +20,12 @@ export class CelestialOrbit {
     this.config = {
       orbitCount: 36,
       particleCount: articles.length,
-      backgroundStarCount: this.mobile ? 160 : 500,
-      dustCount: this.mobile ? 160 : 480,
+      backgroundStarCount: this.mobile ? 64 : 500,
+      dustCount: this.mobile ? 64 : 480,
       cameraDistance: 6,
       orbitSegments: this.mobile ? 48 : 96,
       trailSegments: this.mobile ? 8 : 16,
-      maxPixelRatio: this.mobile ? 1.25 : 2,
+      maxPixelRatio: this.mobile ? 1 : 2,
       colors: [
         '143,175,255',
         '163,181,239',

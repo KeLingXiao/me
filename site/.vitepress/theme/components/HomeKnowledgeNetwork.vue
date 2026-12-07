@@ -194,8 +194,8 @@ canvas:active {
 }
 @media (max-width: 767px), (pointer: coarse) {
   .star-links span {
-    max-width: 112px;
-    font-size: 10px;
+    max-width: clamp(76px, 25vw, 112px);
+    font-size: clamp(9px, 2.4vw, 10px);
     text-shadow: none;
   }
 }

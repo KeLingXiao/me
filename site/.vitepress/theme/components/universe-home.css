@@ -671,7 +671,7 @@ kbd {
   }
 
   .space {
-    height: 300px;
+    height: clamp(220px, 65vw, 320px);
     margin-top: 0;
   }
 
@@ -685,7 +685,7 @@ kbd {
   }
 
   .hero h1 {
-    font-size: clamp(28px, 7.5vw, 44px);
+    font-size: clamp(22px, 6vw, 34px);
     margin: 18px 0 14px;
   }
 
@@ -731,7 +731,7 @@ kbd {
   }
 
   .section-title {
-    font-size: 24px;
+    font-size: clamp(19px, 5vw, 24px);
   }
 
   .section-extra {
@@ -739,7 +739,7 @@ kbd {
   }
 
   .article-row h3 {
-    font-size: 16px;
+    font-size: clamp(14px, 3.8vw, 16px);
   }
 }
 

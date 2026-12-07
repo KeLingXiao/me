@@ -7,6 +7,16 @@ import UpdateActivity from './UpdateActivity.vue';
 const articles = data.articles;
 const latest = data.latest;
 const featured = latest[0];
+// Deterministic positions keep the server and client render identical.
+const backgroundStars = Array.from({length: 180}, (_, index) => ({
+  left: `${((index * 73.137 + 11.3) % 100).toFixed(3)}%`,
+  top: `${((index * 37.719 + 3.7) % 100).toFixed(3)}%`,
+  width: index % 9 === 0 ? '3px' : index % 3 === 0 ? '2px' : '1.5px',
+  height: index % 9 === 0 ? '3px' : index % 3 === 0 ? '2px' : '1.5px',
+  '--star-opacity': String(0.45 + (index % 5) * 0.13),
+  animationDelay: `${-(index % 11)}s`,
+  animationDuration: `${3 + (index % 7) * 0.6}s`,
+}));
 const featuredSections =
   featured?.sections
     .map((section) => ({
@@ -39,6 +49,9 @@ function search() {
 </script>
 <template>
   <div class="universe-home">
+    <div class="background-stars" aria-hidden="true">
+      <span v-for="(star, index) in backgroundStars" :key="index" :style="star" />
+    </div>
     <header class="header">
       <a class="brand" :href="withBase('/')">
         <svg viewBox="0 0 40 40">

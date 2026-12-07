@@ -274,7 +274,7 @@ name -> [renderA, renderC]
 age -> [renderB, renderC]
 ```
 
-现在我们依靠现所知的 原理 来实现一个 简单的依赖收集
+现在我们依靠现所知的 原理 来实现一个 简单的依赖收集, 这就是 Vue2/3 的核心
 
 ```ts
 let activeWatcher = null;
@@ -330,9 +330,346 @@ watcher(renderC);
 state.name = "a1";
 ```
 
-# Vue $set/$delete 方法如何实现
+### Vue2依赖收集原理
+
+Vue2 响应式系统核心角色就是 **Observer, Dep, Wathcer**, 其中 Observer 负责将数据转换为响应式, Dep 负责 管理响应式数据订阅者, Watcher 负责 执行函数, 收集依赖, 执行依赖
+
+![](./assets/1.png)
+
+从图中你可以非常直观的看出来 每个函数 只负责一件事情
+
+Observer 使用 Object.defineProperty 进行 数据劫持 并对其添加 getter/setter, **每个被处理属性都通过 闭包特性 来保存一个 dep 实例** 你可以理解为如下结构, 我们也给出 [官方源码实现](https://github.com/vuejs/vue/blob/9e88707940088cb1f4cd7dd210c9168a50dc347c/src/core/observer/index.ts#L128)
+
+```text
+name -> Dep[Watcher A]
+age -> Dep[Watcher B]
+```
+
+```ts
+function defineReactive(obj, key, value) {
+  // 闭包创建 dep
+  const dep = new Dep();
+  Object.defineProperty(obj, key, {
+    get() {
+      // 收集依赖
+      dep.depend();
+      return value;
+    },
+
+    set(newValue) {
+      if (Object.is(value, newValue)) return;
+      value = newValue;
+      // 通知更新
+      dep.notify();
+    },
+  });
+}
+```
+
+Dep(Dependency) 保存依赖当前属性的 Watcher, 下面就是 简单实现, 源码中去重是通过 Watcher 协助去重, 我们这里使用 Set 数据结构特性来实现 引用去重
+
+[官方源码实现](https://github.com/vuejs/vue/blob/9e88707940088cb1f4cd7dd210c9168a50dc347c/src/core/observer/dep.ts#L31)
+
+```ts
+class Dep {
+  // 当前执行的 Watcher
+  static target = null;
+
+  constructor() {
+    // 订阅者 列表
+    this.subs = new Set();
+  }
+
+  // 建立依赖关系
+  depend() {
+    if (Dep.target) Dep.target.addDep(this);
+  }
+
+  // 添加订阅者
+  addSub(watcher) {
+    this.subs.add(watcher);
+  }
+
+  // 删除订阅者
+  removeSub(wathcer) {
+    this.subs.delete(watcher);
+  }
+
+  // 通知订阅者
+  notify() {
+    for (const wathcer of [...this.subs]) {
+      watcher.update();
+    }
+  }
+}
+```
+
+Vue2 主要拥有三种 Watcher, 三种 Watcher 功能如下
+
+- Render Watcher 组件渲染
+- Computed Watcher 执行 computed 计算属性
+- watch Watcher 执行 watch/$wtach 监听逻辑
+
+我们如何得知 当前是那个 getter 在读取数据, 相信你还记得 [`activeWatcher`](#Vue2依赖收集原理) 而 `Dep.target` 的作用和当前的 activeWatcher 作用是相同的(上面是采用 Vue2/3 方式结合起来实现)
+
+接下来我们来实现一个简单的 Watcher 函数, 执行函数 时 若函数有响应式属性 就会触发 getter/setter 便可以通过 Dep.target 即可获取当前 Watcher
+
+可以看到 为何 Watcher需要保存 deps 呢?
+
+**Dep 保存 Watcher 是为了可以实现 数据变化后通知对应 Watcher, Watcher 保存 Dep 是为了知道自己依赖了哪些数据 可以知道哪些不在使用的依赖可以进行清理 这就是 双向依赖**
+
+```ts
+class Watcher {
+  constructor(fn) {
+    this.fn = fn;
+    this.deps = new Set();
+
+    // new Watcher(fn) 时候需要执行一次 fn 对其进行依赖收集
+    this.get();
+  }
+
+  get() {
+    // 保存之前的 Watcher
+    const previous = Dep.target;
+    Dep.target = this;
+    try {
+      return this.fn();
+    } finally {
+      // 执行完毕后 在设置之前的 Watcher
+      Dep.target = previous;
+    }
+  }
+
+  addDep(dep) {
+    if (!this.deps.has(dep)) {
+      this.deps.add(dep);
+      dep.addSub(this);
+    }
+  }
+
+  update() {
+    this.get();
+  }
+}
+```
+
+最后我们组合一下 实现了一个 基础的 Vue2 响应式, 这就是 Vue2 最核心的 依赖收集与派发机制
+
+```js
+![](./code/1.Responsive/vue2-reactive.js)
+```
+
+具体的 流程图如下, 下面是 依赖收集的流程
+
+![](./assets/2.png)
+
+这里是 更新后通知订阅者的流程
+
+Vue 2 的普通 Watcher 并不是立即执行 而是将 task 放入 调度队列, 后续统一处理, 其他 Watcher 也有不同的更新策略
+
+![](./assets/3.png)
+
+#### 数组依赖收集(TODO)
+
+Vue2 存在两种 Dep:
+
+- 属性 Dep 通过 `defineReactive` 创建
+- 对象或数组 Dep 通过 Observer 创建 保存在 `__ob__.dep` 中
+
+```js
+get() {
+  if (Dep.target) {
+    dep.depend();
+
+    if (childOb) {
+      childOb.dep.depend();
+
+      if (Array.isArray(value)) {
+        dependArray(value);
+      }
+    }
+  }
+
+  return value;
+}
+```
+
+### Vue3 依赖收集原理
+
+Vue3 采用 Proxy 对象级代理, 所以不会出现通过 属性代理的方式
+
+1. Vue3 依赖关系
+
+如下所示 下面就是 Vue3 的依赖关系
+![](./assets/4.png)
+
+#### reactive
+
+通过 Proxy API 来拦截 getter/setter 操作, 下面就是一个简单实现, 你可以发现 核心逻辑和 Vue2 的还是有点类似的 其中不变的就是 getter/setter 中的逻辑, 变化的就是 数据拦截 API 而已
+
+```js
+![](./code/1.Responsive/vue3-reactive-impl.js)
+```
+
+#### effect
+
+Vue3 中副作用函数, 什么是 副作用函数呢?
+
+你可以先理解为 一个需要在依赖的响应式数据变化时候执行的 函数 比如 组件渲染函数, 这就是 Watcher 的概念是类似的, **activeEffect 和 Dep.target 的概念是相同的, 作用都是在 依赖收集时可以得知 当前执行的 是哪一个 Effect**
+
+```ts
+let activeEffect;
+function effect() {
+  const runner = () => {
+    // 保存上次的 effect
+    const previous = activeEffect;
+    // 设置当前的 effect
+    activeEffect = runner;
+
+    try {
+      // 执行
+      fn();
+    } finally {
+      // 执行完毕后 设置为上次的 effect
+      activeEffect = previous;
+    }
+  };
+
+  runner();
+
+  return runner;
+}
+```
+
+#### 实现一个依赖收集 track
+
+这里 WeakMap 和 Map 区别你可以读一下 [WeakMap 和 Map 区别](../../../../编程语言/JavaScript/ES新标准.md#Set、Map与WeakMap的使用场景)
+
+依赖关系相信你可以看的明白 查找原始对象 在查找 对应属性, 对应属性中有一个 Set 结构 这就是存储 effect 的容器
+
+```js
+![](./code/1.Responsive/vue3-tract.js)
+```
+
+执行流程如下
+
+```mermaid
+flowchart TD
+    A["执行 effect(fn)<br/>设置 activeEffect"]
+    B["读取 state.count<br/>触发 Proxy getter"]
+    C["track(target, 'count')<br/>查找 targetMap 中的原始对象"]
+    D["depsMap.get('count')<br/>获取 count 对应的 Dep"]
+    E["dep.add(activeEffect)<br/>完成依赖收集"]
+
+    A --> B --> C --> D --> E
+
+    classDef success fill:#16a34a15,stroke:#16a34a,stroke-width:1px
+    class E success
+```
+
+#### 实现一个依赖触发更新 trigger
+
+trigger 通过 targetMap 来查找 原始对象 key 中的 effect 集合, 最后就是 直接调用 runner 执行, 但是要注意一个点如果 当前执行的 runner 就是当前的 activeEffect 则跳过, 不然会陷入 栈溢出
+
+```ts
+![](./code)[](./code/1.Responsive/vue3-trigger.js)
+```
+
+#### Vue3 响应系统 实现
+
+这里我们将代码组合一下实现一个 建议版的 Vue3 响应系统
+
+```js
+![](./code/vue3-reactive-effect.mjs)
+```
+
+#### ref 依赖收集
+
+ref 的依赖收集并不依靠 Proxy API 而是根据 get/set 访问器来实现的, 下面我们实现一个 简易版本的 ref
+
+```js
+![](./code/vue3-ref.mjs)
+```
+
+#### Vue3 数组依赖收集
+
+Vue3 采用 Proxy API 由于是对象级的可以直接拦截 数组, 同时也解决了 length 无法拦截的问题
+
+依赖关系如下, 你有没有发现 数组和对象依赖 关系变得相同了呢
+
+```text
+targetMap
+  Array
+    0 -> Effect A
+    length -> Effect B
+```
+
+### Vue2和Vue3 依赖收集区别
+
+1. Vue2 通过 Watcher 封装组件渲染等响应式逻辑, Vue3 则通过 ReactiveEffect 来封装
+2. Vue2 有两种 Dep 一个由 defineReactive 创建一个由 Observer 创建存储在 `__ob__.dep` 在依赖收集中会同时收集 属性级的 Dep, 通过 对数组函数拦截方式实现 派发更新. Vue3 则无需区分两种 Dep 直接通过 Proxy API 即可实现 对象级别的拦截(拦截数组下标,length 属性等等) 属性读取与修改通过 targetMap 来统一管理
 
 ## v-if 和 v-show 区别
+
+1. v-if 和 v-show 区别和特点
+
+- v-if 控制 DOM 是否渲染, 使用场景就是 不频繁切换的
+- v-show 控制 DOM 样式 的 display 属性, 使用场景 频繁切换
+
+v-if 特点 会通过 `<!--v-if-->` 注释节点 来占位 方便后续用来 替换, v-if 是真正的 惰性渲染, 初始值为 false 就不会创建 真实的 DOM 或 组件
+
+2. 实现原理说明
+
+v-if 是结构性指令 在编译期间会转换为条件表达式 从而实现控制 VNode 的生成, 最后由 Patch 完成真实DOM创建与销毁 所以 v-if 拥有 惰性渲染 初始条件为 false 则表示 渲染开销低 但是切换开销较高
+
+v-show 通过运行时钩子来修改真实 DOM 的 display 属性, 元素或组件从开始都存在, 只不过 初始渲染开销较高,但切换较低 同时可以保留组件内部状态
+
+总结来说 v-if 是控制 VNode 生成(控制是否存在), v-show 是控制 DOM 样式(控制 可见性)
+
+3. 组件设计 场景说明
+
+| 功能               | 指令   | 理由                     |
+| ------------------ | ------ | ------------------------ |
+| 权限菜单           | v-if   | 无需渲染无关的内容       |
+| 下拉菜单           | v-show | 频繁切换                 |
+| Tab 选项栏         | v-show | 频繁切换                 |
+| 折叠面板           | v-show | 频繁切换                 |
+| 大型复杂组件       | v-if   | 降低初始化开销           |
+| 业务条件分支       | v-if   | 不同渲染条件渲染不同内容 |
+| 需要重置的组件状态 | v-if   | 重新创建组件实例         |
+
+4. 我们简单实现一个 v-if 和 v-show
+
+v-if 和 v-show 这是非常简单的实现, 只是为了让你了解其原理, 这并不是依照 官方源码实现
+
+```ts
+function vShow(el) {
+  const originalDisplay = el.style.display === "none" ? "" : el.style.display;
+
+  return function update(value) {
+    el.style.display = value ? originalDisplay : "none";
+  };
+}
+
+function vIf(el) {
+  const template = el.cloneNode(true);
+  const anchor = document.createComment("v-if");
+
+  let currentEl = el;
+
+  return function update(value) {
+    if (value && !currentEl) {
+      // 替换为 真实节点
+      currentEl = template.cloneNode(true);
+      anchor.replaceWith(currentEl);
+    } else if (!value && currentEl) {
+      // 替换为 注释节点
+      currentEl.replaceWith(anchor);
+      currentEl = null;
+    }
+  };
+}
+```
 
 ## v-if 和 v-for 优先级
 
@@ -342,21 +679,9 @@ state.name = "a1";
 
 ## ref 和 reactive
 
-## template 如何转换为 render
-
 ## new Vue 过程中做了什么
 
-## Vue.observable 有了解嘛
-
 ## 生命周期有哪些呢?
-
-## Vue DIFF 算法
-
-## Vue 中 Key 的作用与原理
-
-## Vue.use 作用
-
-## Vue.extends 作用
 
 ## Vue 组件 Data 为何必须是一个 函数
 
@@ -366,25 +691,15 @@ state.name = "a1";
 
 ## v-once 使用场景
 
-## Vue.mixin 使用场景与原理
-
 ## Vue slot 如何实现呢
 
 ## 说说你对双向绑定理解, 以及它的实现原理
 
 ## Vue 中 .sync 修饰符作用
 
-## Vue 递归组件理解
-
-## 组件中写 -name- 选项有哪些好处以及作用?
-
 ## Vue 常用修饰符有哪些使用场景
 
-## Vue 异步组件作用与原理
-
 ## 说说你对 nextTick 理解
-
-## keep-alive 平常在哪里使用
 
 ## 自定义指令应用场景
 
@@ -400,22 +715,10 @@ state.name = "a1";
 
 ## Vue 权限管理如何做? 去按钮级别的权限如何做?
 
-## Vue-Route 有几种狗子函数
-
-## Vue-Route 有几种模式
-
 ## Vue 项目本地开发完成部署到服务器后报404的错误原因
-
-## 谈谈你对 Vuex 的理解
-
-## 如何监听 Vuex 数据变化
-
-## mutation 和 action 区别
-
-## 有用过 Vuex 的 module 嘛? 什么情况下使用
 
 ## Vue3 中 Composition API 优势
 
 ## Vue 项目中错误如何处理
 
-## Vue 中模板编译
+## 调度器 - 为何修改多次 Vue 只执行一次

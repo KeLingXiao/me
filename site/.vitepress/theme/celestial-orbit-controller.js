@@ -91,7 +91,16 @@ export class CelestialOrbit {
         const width = this.bounds.width,
           height = this.bounds.height;
         this.onPositions(this.bodies, width, height);
-        this.staticLayer.style.transform = `translate(${(width / 2) * (1 - data.zoom)}px,${height * 0.34 * (1 - data.zoom)}px) scale(${data.zoom})`;
+        if (
+          this.staticZoom !== data.zoom ||
+          this.staticWidth !== width ||
+          this.staticHeight !== height
+        ) {
+          this.staticLayer.style.transform = `translate(${(width / 2) * (1 - data.zoom)}px,${height * 0.34 * (1 - data.zoom)}px) scale(${data.zoom})`;
+          this.staticZoom = data.zoom;
+          this.staticWidth = width;
+          this.staticHeight = height;
+        }
         this.worker.postMessage({type: 'recycle', buffer: values}, [
           values.buffer,
         ]);

@@ -72,11 +72,18 @@ function fixture() {
     sandbox,
   );
   let labelUpdates = 0;
+  let transformWrites = 0;
+  const staticCanvas = canvas();
+  Object.defineProperty(staticCanvas.style, 'transform', {
+    set() {
+      transformWrites++;
+    },
+  });
   const controller = new sandbox.Controller(
     canvas(),
     [{url: '/a', title: 'A'}],
     () => labelUpdates++,
-    canvas(),
+    staticCanvas,
   );
   const frame = () => {
     const callbacks = [...frames.values()];
@@ -90,6 +97,7 @@ function fixture() {
     document,
     worker: () => latest,
     labels: () => labelUpdates,
+    transformWrites: () => transformWrites,
     fallbacks: () => fallbackCount,
   };
 }
@@ -123,6 +131,25 @@ assert.equal(
   active.messages.at(-1).buffer,
   positions,
   'same transferable buffer is returned',
+);
+assert.equal(active.transformWrites(), 1);
+active
+  .worker()
+  .onmessage({data: {type: 'positions', buffer: positions, zoom: 1.5}});
+active.frame();
+assert.equal(
+  active.transformWrites(),
+  1,
+  'stationary zoom must not rewrite the static layer transform',
+);
+active
+  .worker()
+  .onmessage({data: {type: 'positions', buffer: positions, zoom: 1.6}});
+active.frame();
+assert.equal(
+  active.transformWrites(),
+  2,
+  'zoom changes still update the static layer',
 );
 const runningWorker = active.worker();
 active.controller.destroy();

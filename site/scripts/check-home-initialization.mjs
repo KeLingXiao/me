@@ -124,13 +124,44 @@ assert.ok(
   'mobile captions have a strict density budget',
 );
 const retained = [...sandbox.readLabels()];
+sandbox.selectLabels([...dense].reverse(), 391, 350);
+assert.deepEqual(
+  [...sandbox.readLabels()],
+  retained,
+  'depth sorting must not invalidate the fixed caption layout',
+);
 sandbox.selectLabels(dense, 391, 350);
-assert.deepEqual([...sandbox.readLabels()], retained, 'moving into a collision must not replace visible captions');
+assert.deepEqual(
+  [...sandbox.readLabels()],
+  retained,
+  'moving into a collision must not replace visible captions',
+);
 sandbox.selectLabels(spread, 391, 350);
 assert.deepEqual(
   [...sandbox.readLabels()],
   retained,
   'stationary labels must remain stable',
+);
+const hiddenLink = {...link, dataset: {}, style: {}};
+sandbox.registerLink('/never-shown', hiddenLink);
+positions(
+  [
+    {
+      particle: {article: {url: '/visible'}, caption: 'right'},
+      position: {x: 150, y: 150},
+    },
+    {
+      particle: {article: {url: '/never-shown'}, caption: 'right'},
+      position: {x: 150, y: 150},
+    },
+  ],
+  390,
+  350,
+);
+assert.equal(
+  hiddenLink.style.transform,
+  undefined,
+  'never-shown captions need no transform writes',
 );
 console.log(
   'PASS: first-frame readiness, invalid coordinates and subsequent star movement',

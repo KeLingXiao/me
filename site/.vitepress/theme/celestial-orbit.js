@@ -156,6 +156,15 @@ export class CelestialOrbit extends OrbitLayout {
         color: colors[index % 11 === 0 ? 4 : index % 4],
       }),
     );
+    // Trail sample spacing is constant for each particle, even as its phase
+    // advances. Reuse this rotation instead of two trig calls per trail/frame.
+    for (const particle of this.particles) {
+      const increment =
+        (particle.trail * Math.sign(particle.speed)) /
+        this.config.trailSegments;
+      particle.trailCos = Math.cos(increment);
+      particle.trailSin = Math.sin(increment);
+    }
 
     this.backgroundStars = Array.from(
       {length: this.config.backgroundStarCount},
@@ -456,11 +465,10 @@ export class CelestialOrbit extends OrbitLayout {
     const orbit = particle.orbit;
     const basis = orbit.basis;
     const startAngle = angle - particle.trail * direction;
-    const increment = (particle.trail * direction) / this.config.trailSegments;
     let cosine = Math.cos(startAngle),
       sine = Math.sin(startAngle);
-    const dc = Math.cos(increment),
-      ds = Math.sin(increment);
+    const dc = particle.trailCos,
+      ds = particle.trailSin;
     // Equal-angle samples use rotation recurrence, not per-sample sin/cos.
     for (let index = 0; index <= this.config.trailSegments; index++) {
       this.worldScratch.x = basis[0] * cosine + basis[3] * sine;

@@ -28,13 +28,26 @@ const labelRects = Array.from({length: 25}, () => ({
   right: 0,
   bottom: 0,
 }));
-let labelLayoutKey = '';
+let labelLayoutWidth = NaN;
+let labelLayoutHeight = NaN;
+const labelArticles = new Set<string>();
 function chooseLabels(bodies: any[], width: number, height: number) {
   // Lock membership for this layout: orbital motion must never swap captions.
   // Wait for real renderer positions before selecting the initial set.
-  if (!bodies.every((body) => Number.isFinite(body.position.x) && Number.isFinite(body.position.y))) return;
-  const key = [width, height, ...bodies.map((body) => body.particle.article.url)].join('|');
-  if (key === labelLayoutKey) return;
+  if (
+    width === labelLayoutWidth &&
+    height === labelLayoutHeight &&
+    bodies.length === labelArticles.size &&
+    bodies.every((body) => labelArticles.has(body.particle.article.url))
+  )
+    return;
+  if (
+    !bodies.every(
+      (body) =>
+        Number.isFinite(body.position.x) && Number.isFinite(body.position.y),
+    )
+  )
+    return;
 
   nextLabels.clear();
   const mobile = width < 768;
@@ -106,7 +119,12 @@ function chooseLabels(bodies: any[], width: number, height: number) {
       nextLabels.add(article.url);
     }
   }
-  if (nextLabels.size) labelLayoutKey = key;
+  if (nextLabels.size) {
+    labelLayoutWidth = width;
+    labelLayoutHeight = height;
+    labelArticles.clear();
+    for (const body of bodies) labelArticles.add(body.particle.article.url);
+  }
   const previous = visibleLabels;
   visibleLabels = nextLabels;
   nextLabels = previous;
@@ -166,6 +184,13 @@ onMounted(() => {
       for (const body of bodies) {
         const el = links.get(body.particle.article.url);
         if (!el) continue;
+        // Never-shown captions need no DOM work. Previously shown captions keep
+        // tracking their star so their fade-out remains attached to it.
+        if (
+          !visibleLabels.has(body.particle.article.url) &&
+          !transforms.has(el)
+        )
+          continue;
         const {x, y} = body.position;
         if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
 
@@ -286,7 +311,9 @@ canvas:active {
 .star-links a {
   visibility: hidden;
   opacity: 0;
-  transition: opacity 240ms ease, visibility 0s linear 240ms;
+  transition:
+    opacity 240ms ease,
+    visibility 0s linear 240ms;
   position: absolute;
   left: 0;
   top: 0;

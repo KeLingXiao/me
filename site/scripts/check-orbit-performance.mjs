@@ -41,6 +41,7 @@ function fixture(mobile, randomValue = 0.15) {
   const fixtureMath = Object.create(Math);
   fixtureMath.random = () => randomValue;
   const sandbox = {
+    clearTimeout,
     AbortController,
     Math,
     Map,
@@ -63,7 +64,17 @@ function fixture(mobile, randomValue = 0.15) {
   vm.createContext(sandbox);
   sandbox.Math = fixtureMath;
   vm.runInContext(
-    source.replace('export class CelestialOrbit', 'class CelestialOrbit') +
+    fs
+      .readFileSync(
+        new URL('../.vitepress/theme/orbit-layout.js', import.meta.url),
+        'utf8',
+      )
+      .replace('export class', 'class') +
+      '\n' +
+      source
+        .replace("import {OrbitLayout} from './orbit-layout.js';", '')
+        .replaceAll('import.meta.url', '"file:///orbit.js"')
+        .replace('export class CelestialOrbit', 'class CelestialOrbit') +
       ';globalThis.Scene=CelestialOrbit',
     sandbox,
   );
@@ -87,6 +98,71 @@ function fixture(mobile, randomValue = 0.15) {
   };
 }
 for (const mobile of [false, true]) {
+  // Execute the real worker handler with structured-cloned input and compare
+  // its placements with the synchronous compatibility path.
+  const inputScene = fixture(mobile).scene;
+  const payload = structuredClone(
+    Object.fromEntries(
+      [
+        'width',
+        'height',
+        'centerX',
+        'centerY',
+        'focalLength',
+        'camera',
+        'config',
+        'mobile',
+        'tau',
+        'particles',
+        'orbits',
+      ].map((key) => [key, inputScene[key]]),
+    ),
+  );
+  payload.layoutSeed = 12345;
+  let placements;
+  const workerScope = {
+    self: {
+      postMessage: (data) => {
+        placements = data;
+      },
+    },
+  };
+  vm.createContext(workerScope);
+  const layoutSource = fs.readFileSync(
+    new URL('../.vitepress/theme/orbit-layout.js', import.meta.url),
+    'utf8',
+  );
+  const workerSource = fs.readFileSync(
+    new URL(
+      '../.vitepress/theme/workers/orbit-layout.worker.js',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  vm.runInContext(
+    layoutSource.replace('export class', 'class') +
+      '\n' +
+      workerSource.replace(
+        "import {OrbitLayout} from '../orbit-layout.js';",
+        '',
+      ),
+    workerScope,
+  );
+  workerScope.self.onmessage({data: structuredClone(payload)});
+  Object.assign(inputScene, payload, {articlesPlaced: false});
+  inputScene.solveArticles();
+  assert.equal(
+    JSON.stringify(placements),
+    JSON.stringify(
+      inputScene.particles.map((particle) => ({
+        orbit: inputScene.orbits.indexOf(particle.orbit),
+        phase: particle.phase,
+        caption: particle.caption,
+      })),
+    ),
+    'worker and fallback must produce identical placements',
+  );
+  inputScene.destroy();
   const f = fixture(mobile),
     {scene} = f;
   const layout = scene.particles.map((p) => [
@@ -175,8 +251,8 @@ for (const mobile of [false, true]) {
   const cached = f.snapshot();
   scene.setScrollZoom(1.5, true);
   assert.ok(
-    f.delta(cached, 'createRadialGradient') > 0,
-    'zoom must invalidate the cached layer',
+    f.delta(cached, 'createRadialGradient') === 0,
+    'zoom must reuse the cached layer',
   );
   const zoomed = f.snapshot();
   scene.render();

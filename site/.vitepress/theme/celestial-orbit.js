@@ -1,6 +1,8 @@
+import {OrbitLayout} from './orbit-layout.js';
 // Adapted from the supplied reference page.
-export class CelestialOrbit {
+export class CelestialOrbit extends OrbitLayout {
   constructor(canvas, articles, onPositions) {
+    super();
     this.canvas = canvas;
     this.articles = articles;
     this.onPositions = onPositions;
@@ -63,103 +65,59 @@ export class CelestialOrbit {
     return this.seed / 2147483647;
   }
 
-  layoutRandom() {
-    this.layoutSeed = (this.layoutSeed * 16807) % 2147483647;
-    return this.layoutSeed / 2147483647;
-  }
-
   placeArticles() {
-    // Choose positions once. Never resolve label collisions during animation:
-    // each caption must stay attached to the same moving article star.
     if (this.articlesPlaced || this.width < 2 || this.height < 2) return;
+    if (typeof Worker === 'undefined') return this.solveArticles();
     this.articlesPlaced = true;
-    this.cosYaw = Math.cos(this.camera.yaw);
-    this.sinYaw = Math.sin(this.camera.yaw);
-    this.cosPitch = Math.cos(this.camera.pitch);
-    this.sinPitch = Math.sin(this.camera.pitch);
-    const order = [...this.particles];
-    for (let i = order.length - 1; i > 0; i--) {
-      const j = Math.floor(this.layoutRandom() * (i + 1));
-      [order[i], order[j]] = [order[j], order[i]];
-    }
-    const placed = [],
-      uses = new Map();
-    const bands = [
-      this.orbits.slice(10, 19),
-      this.orbits.slice(19, 29),
-      this.orbits.slice(29),
-    ];
-    for (let index = 0; index < order.length; index++) {
-      const particle = order[index];
-      // Outer, inclined paths occupy more screen area than the central disc.
-      const band =
-        index / order.length < 0.1
-          ? bands[0]
-          : index / order.length < 0.45
-            ? bands[1]
-            : bands[2];
-      const fontSize = this.mobile ? 10 : 11;
-      const width = Math.min(
-        this.mobile ? 112 : 180,
-        Array.from(particle.article.title).reduce(
-          (sum, char) => sum + (char.charCodeAt(0) > 255 ? 1 : 0.58) * fontSize,
-          10,
-        ),
+    try {
+      const worker = new Worker(
+        new URL('./workers/orbit-layout.worker.js', import.meta.url),
+        {type: 'module'},
       );
-      let best;
-      for (let sample = 0; sample < 96; sample++) {
-        const orbit = band[Math.floor(this.layoutRandom() * band.length)];
-        const phase = this.layoutRandom() * this.tau;
-        const position = this.project(orbit, phase);
-        const {x, y} = position;
-        const captions = [
-          {side: 'right', left: x + 14, top: y - 10},
-          {side: 'left', left: x - 14 - width, top: y - 10},
-          {side: 'below', left: x - width / 2, top: y + 14},
-        ];
-        for (const caption of captions) {
-          const rect = {
-            ...caption,
-            right: caption.left + width,
-            bottom: caption.top + 24,
-          };
-          const clipped =
-            Math.max(0, 8 - rect.left) +
-            Math.max(0, rect.right - this.width + 8) +
-            Math.max(0, 12 - rect.top) +
-            Math.max(0, rect.bottom - this.height + 16);
-          let cost = clipped * 200 + (uses.get(orbit) || 0) * 40;
-          let nearest = Math.min(this.width, this.height);
-          for (const previous of placed) {
-            const overlapX = Math.max(
-              0,
-              Math.min(rect.right + 5, previous.rect.right + 5) -
-                Math.max(rect.left - 5, previous.rect.left - 5),
-            );
-            const overlapY = Math.max(
-              0,
-              Math.min(rect.bottom + 3, previous.rect.bottom + 3) -
-                Math.max(rect.top - 3, previous.rect.top - 3),
-            );
-            cost += overlapX * overlapY;
-            nearest = Math.min(
-              nearest,
-              Math.hypot(x - previous.position.x, y - previous.position.y),
-            );
-          }
-          cost +=
-            Math.max(0, 32 - Math.hypot(x - this.centerX, y - this.centerY)) *
-            30;
-          cost -= Math.min(nearest, 120) * 3;
-          if (!best || cost < best.cost)
-            best = {orbit, phase, position, rect, cost};
-        }
-      }
-      particle.orbit = best.orbit;
-      particle.phase = best.phase;
-      particle.caption = best.rect.side;
-      uses.set(best.orbit, (uses.get(best.orbit) || 0) + 1);
-      placed.push(best);
+      this.layoutWorker = worker;
+      const finish = () => {
+        clearTimeout(this.layoutTimeout);
+        worker.terminate();
+        this.layoutWorker = null;
+      };
+      const fallback = () => {
+        finish();
+        if (this.destroyed) return;
+        this.articlesPlaced = false;
+        this.solveArticles();
+        this.start();
+      };
+      worker.onerror = fallback;
+      worker.onmessage = ({data}) => {
+        finish();
+        if (this.destroyed) return;
+        data.forEach((placement, index) => {
+          Object.assign(this.particles[index], placement, {
+            orbit: this.orbits[placement.orbit],
+          });
+        });
+        this.start();
+      };
+      this.layoutTimeout = setTimeout(fallback, 5000);
+      worker.postMessage({
+        width: this.width,
+        height: this.height,
+        centerX: this.centerX,
+        centerY: this.centerY,
+        focalLength: this.focalLength,
+        camera: this.camera,
+        config: this.config,
+        mobile: this.mobile,
+        layoutSeed: this.layoutSeed,
+        tau: this.tau,
+        particles: this.particles,
+        orbits: this.orbits,
+      });
+    } catch {
+      this.layoutWorker?.terminate();
+      clearTimeout(this.layoutTimeout);
+      this.articlesPlaced = false;
+      this.solveArticles();
     }
   }
 
@@ -286,34 +244,6 @@ export class CelestialOrbit {
     this.focalLength = this.baseFocalLength * this.scrollZoom;
     this.placeArticles();
     this.render();
-  }
-
-  worldPosition(orbit, angle) {
-    const x = orbit.radius * Math.cos(angle);
-    const a = orbit.radius * Math.sin(angle);
-    const y = a * Math.sin(orbit.inclination),
-      z = a * Math.cos(orbit.inclination);
-    const c = Math.cos(orbit.rotation),
-      d = Math.sin(orbit.rotation);
-    return {x: x * c + z * d, y, z: -x * d + z * c};
-  }
-
-  projectWorld(point) {
-    const x = point.x * this.cosYaw + point.z * this.sinYaw;
-    const z = -point.x * this.sinYaw + point.z * this.cosYaw;
-    const y = point.y * this.cosPitch - z * this.sinPitch;
-    const depth = point.y * this.sinPitch + z * this.cosPitch;
-    const perspective = this.focalLength / (this.config.cameraDistance - depth);
-    return {
-      x: this.centerX + x * perspective,
-      y: this.centerY - y * perspective,
-      depth,
-      scale: this.config.cameraDistance / (this.config.cameraDistance - depth),
-    };
-  }
-
-  project(orbit, angle) {
-    return this.projectWorld(this.worldPosition(orbit, angle));
   }
 
   drawGlow(x, y, radius, color, opacity) {
@@ -588,12 +518,14 @@ export class CelestialOrbit {
     this.cosPitch = Math.cos(this.camera.pitch);
     this.sinPitch = Math.sin(this.camera.pitch);
     const context = this.context;
-    const key = `${this.camera.yaw.toFixed(4)}:${this.camera.pitch.toFixed(4)}:${this.focalLength.toFixed(2)}`;
+    const key = `${this.camera.yaw.toFixed(4)}:${this.camera.pitch.toFixed(4)}`;
     if (key !== this.staticKey) {
       this.staticKey = key;
       const cached = this.staticLayer.getContext('2d');
       cached.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
       this.context = cached;
+      const focalLength = this.focalLength;
+      this.focalLength = this.baseFocalLength;
       this.drawBackground();
       cached.globalCompositeOperation = 'lighter';
       this.drawOrbits();
@@ -601,9 +533,19 @@ export class CelestialOrbit {
       this.drawCore();
       cached.globalCompositeOperation = 'source-over';
       this.context = context;
+      this.focalLength = focalLength;
     }
     context.clearRect(0, 0, this.width, this.height);
-    context.drawImage(this.staticLayer, 0, 0, this.width, this.height);
+    // Projection is linear in focal length: zoom the cached image about the
+    // projection origin instead of rebuilding rings and gradients every frame.
+    const zoom = this.focalLength / this.baseFocalLength;
+    context.drawImage(
+      this.staticLayer,
+      this.centerX * (1 - zoom),
+      this.centerY * (1 - zoom),
+      this.width * zoom,
+      this.height * zoom,
+    );
     context.globalCompositeOperation = 'lighter';
     this.drawTwinkle();
     this.drawDust();
@@ -779,6 +721,8 @@ export class CelestialOrbit {
   }
   destroy() {
     this.destroyed = true;
+    clearTimeout(this.layoutTimeout);
+    this.layoutWorker?.terminate();
     this.stop();
     this.controller.abort();
     this.intersectionObserver?.disconnect();

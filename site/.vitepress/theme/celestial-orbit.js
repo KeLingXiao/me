@@ -50,7 +50,7 @@ export class CelestialOrbit extends OrbitLayout {
     };
 
     this.seed = 643;
-    this.layoutSeed = Math.floor(Math.random() * 2147483646) + 1;
+    this.layoutSeed = 643;
     this.time = 0;
     this.lastTime = null;
     this.frameId = null;

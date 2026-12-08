@@ -74,14 +74,17 @@ function chooseLabels(bodies: any[], width: number, height: number) {
         (left < 8 || right > width - 8 || top < 12 || bottom > height - 24)
       )
         continue;
+      const retained = visibleLabels.has(article.url);
+      const gapX = retained ? 2 : 24;
+      const gapY = retained ? 2 : 18;
       let overlaps = false;
       for (let i = 0; i < count; i++) {
         const rect = labelRects[i];
         if (
-          left < rect.right + 12 &&
-          right + 12 > rect.left &&
-          top < rect.bottom + 10 &&
-          bottom + 10 > rect.top
+          left < rect.right + gapX &&
+          right + gapX > rect.left &&
+          top < rect.bottom + gapY &&
+          bottom + gapY > rect.top
         ) {
           overlaps = true;
           break;
@@ -157,10 +160,7 @@ onMounted(() => {
         if (!el) continue;
         const {x, y} = body.position;
         if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-        if (!visibleLabels.has(body.particle.article.url)) {
-          if (el.hasAttribute('data-positioned')) delete el.dataset.positioned;
-          continue;
-        }
+
         const outside =
           x < -210 || x > width + 210 || y < -50 || y > height + 50;
         // Keep keyboard focus reachable; restore position before showing again.
@@ -183,9 +183,13 @@ onMounted(() => {
           } else transforms.set(el, {x, y});
         }
         // SSR links stay hidden until their first valid star position is applied.
-        if (!el.hasAttribute('data-positioned')) el.dataset.positioned = '';
+        if (visibleLabels.has(body.particle.article.url)) {
+          if (!el.hasAttribute('data-positioned')) el.dataset.positioned = '';
+        } else if (el.hasAttribute('data-positioned')) {
+          delete el.dataset.positioned;
+        }
         // The caption is rigidly attached to its star. Only this shared transform moves.
-        // No per-frame layout decisions, viewport clamping or competing CSS transitions.
+        // Hidden captions keep tracking their star throughout the opacity transition.
       }
     },
     staticCanvas.value,
@@ -273,6 +277,8 @@ canvas:active {
 }
 .star-links a {
   visibility: hidden;
+  opacity: 0;
+  transition: opacity 240ms ease, visibility 0s linear 240ms;
   position: absolute;
   left: 0;
   top: 0;
@@ -283,6 +289,8 @@ canvas:active {
 }
 .star-links a[data-positioned] {
   visibility: visible;
+  opacity: 1;
+  transition-delay: 0s;
   pointer-events: auto;
 }
 .star-links span {
@@ -335,6 +343,7 @@ canvas:active {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .star-links a,
   .star-links span {
     transition: none;
   }

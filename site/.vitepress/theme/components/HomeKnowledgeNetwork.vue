@@ -17,6 +17,89 @@ let heroTop = 0;
 let scrollRange = 400;
 let lastZoom = '';
 let layoutObserver: ResizeObserver | undefined;
+// Keep established captions first, so small orbital movements do not reshuffle
+// the whole label set. Collision tests use estimated text boxes, never DOM reads.
+let visibleLabels = new Set<string>();
+let nextLabels = new Set<string>();
+const labelWidths = new Map<string, number>();
+const labelRects = Array.from({length: 25}, () => ({
+  left: 0,
+  top: 0,
+  right: 0,
+  bottom: 0,
+}));
+function chooseLabels(bodies: any[], width: number, height: number) {
+  nextLabels.clear();
+  const mobile = width < 768;
+  const limit = mobile ? 10 : 24;
+  let count = 0;
+  for (let pass = 0; pass < 3; pass++) {
+    for (const body of bodies) {
+      const {article, caption} = body.particle;
+      const {x, y} = body.position;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      const focused = links.get(article.url) === document.activeElement;
+      if (
+        pass === 0
+          ? !focused
+          : pass === 1
+            ? focused || !visibleLabels.has(article.url)
+            : focused || visibleLabels.has(article.url)
+      )
+        continue;
+      if (count >= limit && !focused) continue;
+      let units = labelWidths.get(article.url);
+      if (units === undefined) {
+        units = Array.from(article.title || '').reduce(
+          (sum, char) => sum + (char.charCodeAt(0) > 255 ? 1 : 0.6),
+          0,
+        );
+        labelWidths.set(article.url, units);
+      }
+      const textWidth = Math.min(
+        mobile ? Math.min(112, Math.max(76, width * 0.25)) : 180,
+        units * (mobile ? 10 : 11) + 10,
+      );
+      const left =
+        caption === 'left'
+          ? x - 14 - textWidth
+          : caption === 'below'
+            ? x - textWidth / 2
+            : x + 14;
+      const top = caption === 'below' ? y + 14 : y - 10;
+      const right = left + textWidth;
+      const bottom = top + 24;
+      if (
+        !focused &&
+        (left < 8 || right > width - 8 || top < 12 || bottom > height - 24)
+      )
+        continue;
+      let overlaps = false;
+      for (let i = 0; i < count; i++) {
+        const rect = labelRects[i];
+        if (
+          left < rect.right + 12 &&
+          right + 12 > rect.left &&
+          top < rect.bottom + 10 &&
+          bottom + 10 > rect.top
+        ) {
+          overlaps = true;
+          break;
+        }
+      }
+      if (overlaps && !focused) continue;
+      const rect = labelRects[count++];
+      rect.left = left;
+      rect.top = top;
+      rect.right = right;
+      rect.bottom = bottom;
+      nextLabels.add(article.url);
+    }
+  }
+  const previous = visibleLabels;
+  visibleLabels = nextLabels;
+  nextLabels = previous;
+}
 function measureScrollRange() {
   const hero = root.value?.closest('.hero');
   if (!hero) return;
@@ -68,11 +151,16 @@ onMounted(() => {
     canvas.value,
     articles,
     (bodies: any[], width = Infinity, height = Infinity) => {
+      chooseLabels(bodies, width, height);
       for (const body of bodies) {
         const el = links.get(body.particle.article.url);
         if (!el) continue;
         const {x, y} = body.position;
         if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        if (!visibleLabels.has(body.particle.article.url)) {
+          if (el.hasAttribute('data-positioned')) delete el.dataset.positioned;
+          continue;
+        }
         const outside =
           x < -210 || x > width + 210 || y < -50 || y > height + 50;
         // Keep keyboard focus reachable; restore position before showing again.

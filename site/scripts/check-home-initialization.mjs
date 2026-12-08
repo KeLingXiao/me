@@ -47,7 +47,8 @@ const sandbox = {
   },
 };
 const script = ts.transpileModule(
-  descriptor.scriptSetup.content + '\nglobalThis.registerLink = register;',
+  descriptor.scriptSetup.content +
+    '\nglobalThis.registerLink = register; globalThis.selectLabels = chooseLabels; globalThis.readLabels = () => visibleLabels;',
   {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -99,6 +100,35 @@ assert.equal(
   link.hasAttribute('data-positioned'),
   true,
   'returning labels become reachable again',
+);
+const dense = Array.from({length: 61}, (_, index) => ({
+  particle: {
+    article: {url: `/dense/${index}`, title: `文章标题 ${index}`},
+    caption: 'right',
+  },
+  position: {x: 150, y: 150},
+}));
+sandbox.selectLabels(dense, 390, 350);
+assert.equal(
+  sandbox.readLabels().size,
+  1,
+  'overlapping captions must collapse to one readable label',
+);
+const spread = dense.map((body, index) => ({
+  ...body,
+  position: {x: 10 + (index % 3) * 125, y: 20 + Math.floor(index / 3) * 40},
+}));
+sandbox.selectLabels(spread, 390, 350);
+assert.ok(
+  sandbox.readLabels().size <= 10,
+  'mobile captions have a strict density budget',
+);
+const retained = [...sandbox.readLabels()];
+sandbox.selectLabels(spread, 390, 350);
+assert.deepEqual(
+  [...sandbox.readLabels()],
+  retained,
+  'stationary labels must remain stable',
 );
 console.log(
   'PASS: first-frame readiness, invalid coordinates and subsequent star movement',

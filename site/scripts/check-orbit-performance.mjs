@@ -5,7 +5,7 @@ const source = fs.readFileSync(
   new URL('../.vitepress/theme/celestial-orbit.js', import.meta.url),
   'utf8',
 );
-function fixture(mobile, randomValue = 0.15) {
+function fixture(mobile, randomValue = 0.15, layered = false) {
   const calls = {};
   let labels = 0;
   const gradient = {addColorStop() {}};
@@ -27,6 +27,7 @@ function fixture(mobile, randomValue = 0.15) {
     },
   );
   const canvas = () => ({
+    style: {},
     width: 0,
     height: 0,
     getContext: () => context,
@@ -84,6 +85,7 @@ function fixture(mobile, randomValue = 0.15) {
     (bodies) => {
       labels = bodies.length;
     },
+    layered ? canvas() : undefined,
   );
   const snapshot = () => ({...calls});
   const delta = (previous, name) => (calls[name] || 0) - (previous[name] || 0);
@@ -98,6 +100,67 @@ function fixture(mobile, randomValue = 0.15) {
   };
 }
 for (const mobile of [false, true]) {
+  const layered = fixture(mobile, 0.15, true);
+  const layerBefore = layered.snapshot();
+  const positions = layered.scene.bodies.map((body) => body.position);
+  const buffers = layered.scene.bodies.map((body) => body.trailPoints);
+  layered.scene.render();
+  assert.equal(
+    layered.delta(layerBefore, 'clearRect'),
+    1,
+    'only dynamic canvas clears on warm frames',
+  );
+  assert.equal(
+    layered.delta(layerBefore, 'createLinearGradient'),
+    0,
+    'trail styles must be reused',
+  );
+  assert.ok(
+    layered.delta(layerBefore, 'drawImage') <= layered.scene.bodies.length,
+    'static canvas must not be copied into dynamic canvas',
+  );
+  assert.ok(
+    layered.scene.bodies.every(
+      (body) =>
+        positions.includes(body.position) && buffers.includes(body.trailPoints),
+    ),
+    'projection objects and trail buffers must retain identity',
+  );
+  const body = layered.scene.bodies[0];
+  const sampled = layered.scene.bodies.find((entry) =>
+    entry.trailPoints.some((value) => value !== 0),
+  );
+  assert.ok(sampled);
+  for (let i = 0; i <= layered.scene.config.trailSegments; i++) {
+    const progress = i / layered.scene.config.trailSegments;
+    const expected = layered.scene.project(
+      sampled.particle.orbit,
+      sampled.angle -
+        sampled.particle.trail *
+          Math.sign(sampled.particle.speed) *
+          (1 - progress),
+    );
+    assert.ok(Math.abs(sampled.trailPoints[i * 2] - expected.x) < 0.001);
+    assert.ok(Math.abs(sampled.trailPoints[i * 2 + 1] - expected.y) < 0.001);
+  }
+  const culledBefore = layered.snapshot();
+  layered.scene.drawParticle(
+    body.particle,
+    body.angle,
+    {x: -100000, y: -100000, scale: 1},
+    body.trailPoints,
+  );
+  assert.equal(
+    layered.delta(culledBefore, 'stroke'),
+    0,
+    'offscreen trails must not draw',
+  );
+  assert.equal(
+    layered.delta(culledBefore, 'drawImage'),
+    0,
+    'offscreen glows must not draw',
+  );
+  layered.scene.destroy();
   // Execute the real worker handler with structured-cloned input and compare
   // its placements with the synchronous compatibility path.
   const inputScene = fixture(mobile).scene;

@@ -1,8 +1,9 @@
 import {OrbitLayout} from './orbit-layout.js';
 // Adapted from the supplied reference page.
 export class CelestialOrbit extends OrbitLayout {
-  constructor(canvas, articles, onPositions) {
+  constructor(canvas, articles, onPositions, staticCanvas, environment) {
     super();
+    this.environment = environment || {window, document};
     this.canvas = canvas;
     this.articles = articles;
     this.onPositions = onPositions;
@@ -12,10 +13,14 @@ export class CelestialOrbit extends OrbitLayout {
     this.tau = Math.PI * 2;
     this.scrollZoom = 1;
     this.targetScrollZoom = 1;
-    this.mobile = window.matchMedia(
+    this.mobile = this.environment.window.matchMedia(
       '(max-width: 767px), (pointer: coarse)',
     ).matches;
-    this.staticLayer = document.createElement('canvas');
+    this.layered = !!staticCanvas;
+    this.staticLayer =
+      staticCanvas || this.environment.document.createElement('canvas');
+    this.worldScratch = {};
+    this.pointScratch = {};
     this.staticKey = '';
     this.destroyed = false;
 
@@ -52,7 +57,9 @@ export class CelestialOrbit extends OrbitLayout {
     this.drag = null;
     this.visible = true;
 
-    this.paused = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.paused = this.environment.window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
 
     this.createScene();
     this.bindEvents();
@@ -67,7 +74,8 @@ export class CelestialOrbit extends OrbitLayout {
 
   placeArticles() {
     if (this.articlesPlaced || this.width < 2 || this.height < 2) return;
-    if (typeof Worker === 'undefined') return this.solveArticles();
+    if (this.environment.worker || typeof Worker === 'undefined')
+      return this.solveArticles();
     this.articlesPlaced = true;
     try {
       const worker = new Worker(
@@ -136,6 +144,7 @@ export class CelestialOrbit extends OrbitLayout {
       {length: this.config.particleCount},
       (_, index) => ({
         article: this.articles[index],
+        transportIndex: index,
         orbit: this.orbits[index % this.orbits.length],
         phase: this.random() * this.tau,
         speed:
@@ -178,8 +187,20 @@ export class CelestialOrbit extends OrbitLayout {
     this.bodies = this.particles.map((particle) => ({
       particle,
       angle: 0,
-      position: null,
+      position: {},
+      trailPoints: new Float32Array((this.config.trailSegments + 1) * 2),
     }));
+    for (const dust of this.dust) this.prepareOrbit(dust);
+    this.orbitGroups = colors.map((color) => ({
+      style: `rgba(${color},0.115)`,
+      orbits: this.orbits.filter((orbit) => orbit.color === color),
+    }));
+    this.trailStyles = new Map(
+      colors.map((color) => [
+        color,
+        [0.035, 0.14, 0.45].map((alpha) => `rgba(${color},${alpha})`),
+      ]),
+    );
 
     // Cache particle textures to reduce per-frame drawing cost.
     this.glowTextures = new Map(
@@ -188,7 +209,7 @@ export class CelestialOrbit extends OrbitLayout {
   }
 
   createGlowTexture(color) {
-    const texture = document.createElement('canvas');
+    const texture = this.environment.document.createElement('canvas');
 
     texture.width = 64;
     texture.height = 64;
@@ -212,7 +233,7 @@ export class CelestialOrbit extends OrbitLayout {
     const bounds = this.canvas.getBoundingClientRect();
 
     const pixelRatio = Math.min(
-      window.devicePixelRatio || 1,
+      this.environment.window.devicePixelRatio || 1,
       this.config.maxPixelRatio,
     );
 
@@ -319,34 +340,48 @@ export class CelestialOrbit extends OrbitLayout {
 
   drawDust() {
     const context = this.context;
-
+    context.fillStyle = 'rgb(143,164,230)';
     for (const dust of this.dust) {
-      const point = this.project(dust, dust.angle + this.time * 0.024);
-
-      context.fillStyle = `rgba(143,164,230,${dust.opacity})`;
-
+      const point = this.project(
+        dust,
+        dust.angle + this.time * 0.024,
+        this.pointScratch,
+        this.worldScratch,
+      );
+      if (
+        point.x < -2 ||
+        point.y < -2 ||
+        point.x > this.width + 2 ||
+        point.y > this.height + 2
+      )
+        continue;
+      context.globalAlpha = dust.opacity;
       context.fillRect(point.x, point.y, point.scale * 0.9, point.scale * 0.9);
     }
+    context.globalAlpha = 1;
   }
 
   drawOrbits() {
     const context = this.context;
     const segments = this.config.orbitSegments;
 
-    for (const orbit of this.orbits) {
+    for (const group of this.orbitGroups) {
       context.beginPath();
+      for (const orbit of group.orbits) {
+        for (let index = 0; index <= segments; index++) {
+          const point = this.projectWorld(
+            orbit.points[index],
+            this.pointScratch,
+          );
 
-      for (let index = 0; index <= segments; index++) {
-        const point = this.projectWorld(orbit.points[index]);
-
-        if (index === 0) {
-          context.moveTo(point.x, point.y);
-        } else {
-          context.lineTo(point.x, point.y);
+          if (index === 0) {
+            context.moveTo(point.x, point.y);
+          } else {
+            context.lineTo(point.x, point.y);
+          }
         }
       }
-
-      context.strokeStyle = `rgba(${orbit.color},0.115)`;
+      context.strokeStyle = group.style;
       context.lineWidth = 0.6;
       context.stroke();
     }
@@ -397,52 +432,63 @@ export class CelestialOrbit extends OrbitLayout {
     context.fill();
   }
 
-  drawParticle(particle, angle, head) {
+  drawParticle(particle, angle, head, points) {
     const context = this.context;
     const direction = Math.sign(particle.speed);
 
-    const tail = this.project(
-      particle.orbit,
-      angle - particle.trail * direction,
-    );
+    // Conservative screen-space envelope: the maximum projected arc length
+    // bounds every trail point, including curves whose head is offscreen.
+    const reach =
+      ((this.focalLength * particle.orbit.radius * particle.trail) /
+        (this.config.cameraDistance - particle.orbit.radius)) *
+      (1 +
+        particle.orbit.radius /
+          (this.config.cameraDistance - particle.orbit.radius));
+    const margin = Math.max(20, particle.radius * head.scale * 18);
+    if (
+      head.x + reach + margin < 0 ||
+      head.x - reach - margin > this.width ||
+      head.y + reach + margin < 0 ||
+      head.y - reach - margin > this.height
+    )
+      return;
 
-    const gradient = context.createLinearGradient(
-      tail.x,
-      tail.y,
-      head.x,
-      head.y,
-    );
-
-    const opacity = Math.min(0.9, 0.72 * head.scale);
-
-    gradient.addColorStop(0, `rgba(${particle.color},0)`);
-
-    gradient.addColorStop(0.5, `rgba(${particle.color},0.11)`);
-
-    gradient.addColorStop(1, `rgba(${particle.color},${opacity})`);
-
-    context.beginPath();
-
-    // Sample the orbital curve instead of drawing a straight trail.
+    const orbit = particle.orbit;
+    const basis = orbit.basis;
+    const startAngle = angle - particle.trail * direction;
+    const increment = (particle.trail * direction) / this.config.trailSegments;
+    let cosine = Math.cos(startAngle),
+      sine = Math.sin(startAngle);
+    const dc = Math.cos(increment),
+      ds = Math.sin(increment);
+    // Equal-angle samples use rotation recurrence, not per-sample sin/cos.
     for (let index = 0; index <= this.config.trailSegments; index++) {
-      const progress = index / this.config.trailSegments;
-
-      const trailAngle = angle - particle.trail * direction * (1 - progress);
-
-      const point = this.project(particle.orbit, trailAngle);
-
-      if (index === 0) {
-        context.moveTo(point.x, point.y);
-      } else {
-        context.lineTo(point.x, point.y);
-      }
+      this.worldScratch.x = basis[0] * cosine + basis[3] * sine;
+      this.worldScratch.y = basis[1] * cosine + basis[4] * sine;
+      this.worldScratch.z = basis[2] * cosine + basis[5] * sine;
+      const point = this.projectWorld(this.worldScratch, this.pointScratch);
+      points[index * 2] = point.x;
+      points[index * 2 + 1] = point.y;
+      const nextCosine = cosine * dc - sine * ds;
+      sine = sine * dc + cosine * ds;
+      cosine = nextCosine;
     }
-
-    context.strokeStyle = gradient;
     context.lineWidth = Math.max(0.45, particle.radius * head.scale * 0.8);
-
     context.lineCap = 'round';
-    context.stroke();
+    // Reuse a small opacity palette instead of allocating CanvasGradients.
+    const styles = this.trailStyles.get(particle.color);
+    for (let band = 0; band < 3; band++) {
+      const start = Math.floor((band * this.config.trailSegments) / 3);
+      const end = Math.floor(((band + 1) * this.config.trailSegments) / 3);
+      context.beginPath();
+      context.moveTo(points[start * 2], points[start * 2 + 1]);
+      for (let i = start + 1; i <= end; i++)
+        context.lineTo(points[i * 2], points[i * 2 + 1]);
+      context.strokeStyle = styles[band];
+      context.globalAlpha = Math.min(1.25, head.scale);
+      context.stroke();
+    }
+    context.globalAlpha = 1;
 
     const pulse = 0.9 + Math.sin(this.time * 1.8 + particle.pulse) * 0.1;
 
@@ -473,17 +519,27 @@ export class CelestialOrbit extends OrbitLayout {
     const bodies = this.bodies;
     for (const body of bodies) {
       body.angle = body.particle.phase + this.time * body.particle.speed;
-      body.position = this.project(body.particle.orbit, body.angle);
+      this.project(
+        body.particle.orbit,
+        body.angle,
+        body.position,
+        this.worldScratch,
+      );
     }
     // Keep label and particle positions in the same rendered frame (no detached captions).
-    this.onPositions?.(bodies);
+    this.onPositions?.(bodies, this.width, this.height);
     // Render distant particles first to preserve spatial depth.
     bodies.sort(
       (first, second) => first.position.depth - second.position.depth,
     );
 
     for (const body of bodies) {
-      this.drawParticle(body.particle, body.angle, body.position);
+      this.drawParticle(
+        body.particle,
+        body.angle,
+        body.position,
+        body.trailPoints,
+      );
     }
   }
 
@@ -539,13 +595,20 @@ export class CelestialOrbit extends OrbitLayout {
     // Projection is linear in focal length: zoom the cached image about the
     // projection origin instead of rebuilding rings and gradients every frame.
     const zoom = this.focalLength / this.baseFocalLength;
-    context.drawImage(
-      this.staticLayer,
-      this.centerX * (1 - zoom),
-      this.centerY * (1 - zoom),
-      this.width * zoom,
-      this.height * zoom,
-    );
+    if (this.layered) {
+      const transform = `translate(${this.centerX * (1 - zoom)}px,${this.centerY * (1 - zoom)}px) scale(${zoom})`;
+      if (this.staticTransform !== transform) {
+        this.staticLayer.style.transform = transform;
+        this.staticTransform = transform;
+      }
+    } else
+      context.drawImage(
+        this.staticLayer,
+        this.centerX * (1 - zoom),
+        this.centerY * (1 - zoom),
+        this.width * zoom,
+        this.height * zoom,
+      );
     context.globalCompositeOperation = 'lighter';
     this.drawTwinkle();
     this.drawDust();
@@ -555,7 +618,7 @@ export class CelestialOrbit extends OrbitLayout {
 
   animate = (timestamp) => {
     this.frameId = null;
-    if (this.destroyed || !this.visible || document.hidden) {
+    if (this.destroyed || !this.visible || this.environment.document.hidden) {
       this.lastTime = null;
       return;
     }
@@ -600,7 +663,7 @@ export class CelestialOrbit extends OrbitLayout {
       this.destroyed ||
       this.frameId !== null ||
       !this.visible ||
-      document.hidden
+      this.environment.document.hidden
     ) {
       return;
     }
@@ -707,10 +770,10 @@ export class CelestialOrbit extends OrbitLayout {
 
     this.resizeObserver.observe(canvas);
 
-    document.addEventListener(
+    this.environment.document.addEventListener(
       'visibilitychange',
       () => {
-        if (document.hidden) {
+        if (this.environment.document.hidden) {
           this.stop();
         } else {
           this.start();

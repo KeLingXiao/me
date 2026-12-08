@@ -99,31 +99,48 @@ export class OrbitLayout {
     }
   }
 
-  worldPosition(orbit, angle) {
-    const x = orbit.radius * Math.cos(angle);
-    const a = orbit.radius * Math.sin(angle);
-    const y = a * Math.sin(orbit.inclination),
-      z = a * Math.cos(orbit.inclination);
+  prepareOrbit(orbit) {
+    if (orbit.basis) return;
     const c = Math.cos(orbit.rotation),
       d = Math.sin(orbit.rotation);
-    return {x: x * c + z * d, y, z: -x * d + z * c};
+    const si = Math.sin(orbit.inclination),
+      ci = Math.cos(orbit.inclination);
+    orbit.basis = [
+      orbit.radius * c,
+      0,
+      -orbit.radius * d,
+      orbit.radius * ci * d,
+      orbit.radius * si,
+      orbit.radius * ci * c,
+    ];
   }
 
-  projectWorld(point) {
+  worldPosition(orbit, angle, out = {}) {
+    this.prepareOrbit(orbit);
+    const b = orbit.basis,
+      c = Math.cos(angle),
+      s = Math.sin(angle);
+    out.x = b[0] * c + b[3] * s;
+    out.y = b[1] * c + b[4] * s;
+    out.z = b[2] * c + b[5] * s;
+    return out;
+  }
+
+  projectWorld(point, out = {}) {
     const x = point.x * this.cosYaw + point.z * this.sinYaw;
     const z = -point.x * this.sinYaw + point.z * this.cosYaw;
     const y = point.y * this.cosPitch - z * this.sinPitch;
     const depth = point.y * this.sinPitch + z * this.cosPitch;
     const perspective = this.focalLength / (this.config.cameraDistance - depth);
-    return {
-      x: this.centerX + x * perspective,
-      y: this.centerY - y * perspective,
-      depth,
-      scale: this.config.cameraDistance / (this.config.cameraDistance - depth),
-    };
+    out.x = this.centerX + x * perspective;
+    out.y = this.centerY - y * perspective;
+    out.depth = depth;
+    out.scale =
+      this.config.cameraDistance / (this.config.cameraDistance - depth);
+    return out;
   }
 
-  project(orbit, angle) {
-    return this.projectWorld(this.worldPosition(orbit, angle));
+  project(orbit, angle, out = {}, world = {}) {
+    return this.projectWorld(this.worldPosition(orbit, angle, world), out);
   }
 }

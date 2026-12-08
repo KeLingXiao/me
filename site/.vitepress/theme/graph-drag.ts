@@ -12,10 +12,11 @@ export function createDragSimulation(nodes: LayoutNode[], edges: GraphEdge[]) {
   nodes.forEach((n) => {
     n.vx = n.vy = 0;
   });
+  const forces = new Map(nodes.map((n) => [n.id, {x: 0, y: 0}]));
   return {
     step(dt: number, pinned?: string) {
       const step = Math.max(0.1, Math.min(2, dt * 60));
-      const forces = new Map(nodes.map((n) => [n.id, {x: 0, y: 0}]));
+      for (const force of forces.values()) force.x = force.y = 0;
       for (const {a, b, length} of springs) {
         const dx = b.x - a.x,
           dy = b.y - a.y,
@@ -33,9 +34,10 @@ export function createDragSimulation(nodes: LayoutNode[], edges: GraphEdge[]) {
           const a = nodes[i],
             b = nodes[j],
             dx = b.x - a.x,
-            dy = b.y - a.y,
-            d = Math.max(1, Math.hypot(dx, dy));
-          if (d > 75) continue;
+            dy = b.y - a.y;
+          // Most nodes are far apart; avoid square roots for rejected pairs.
+          if (dx * dx + dy * dy > 75 * 75) continue;
+          const d = Math.max(1, Math.hypot(dx, dy));
           const force = (75 - d) * 0.012,
             fx = ((dx || 0.1) / d) * force,
             fy = ((dy || 0.1) / d) * force;

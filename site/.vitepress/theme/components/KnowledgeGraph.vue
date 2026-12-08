@@ -117,7 +117,25 @@ let frame = 0,
   elapsed = 0;
 let simulation: ReturnType<typeof createDragSimulation> | undefined;
 let simulationAge = 0;
+let settleTimer: ReturnType<typeof setTimeout> | undefined;
+function settleReducedSimulation() {
+  clearTimeout(settleTimer);
+  const current = simulation;
+  let remaining = 240;
+  const chunk = () => {
+    if (!current || simulation !== current) return;
+    const deadline = performance.now() + 4;
+    do {
+      current.step(1 / 60);
+      remaining--;
+    } while (remaining > 0 && performance.now() < deadline);
+    if (remaining > 0) settleTimer = setTimeout(chunk, 0);
+    else finishSimulation();
+  };
+  settleTimer = setTimeout(chunk, 0);
+}
 function finishSimulation() {
+  clearTimeout(settleTimer);
   simulation = undefined;
   nodes.forEach((n) => {
     n.vx = n.vy = 0;
@@ -352,8 +370,7 @@ function up(e: PointerEvent) {
   if (previous.moved && previous.node && simulation) {
     simulationAge = 0;
     if (reduced.value) {
-      for (let i = 0; i < 240; i++) simulation.step(1 / 60);
-      finishSimulation();
+      settleReducedSimulation();
     } else requestFrame();
   }
   if (svg.value?.hasPointerCapture(e.pointerId))
@@ -381,6 +398,7 @@ onMounted(() => {
   if (id && lookup.has(id)) choose(id);
 });
 onUnmounted(() => {
+  clearTimeout(settleTimer);
   cancelAnimationFrame(frame);
   media?.removeEventListener('change', syncMotion);
   document.removeEventListener('visibilitychange', visibility);

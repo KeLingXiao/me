@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {withBase} from 'vitepress';
+import {ref, onMounted, onUnmounted} from 'vue';
 import {topics} from '../../topics';
 import {data} from '../home.data.mts';
 import HomeKnowledgeNetwork from './HomeKnowledgeNetwork.vue';
@@ -7,6 +8,48 @@ import UpdateActivity from './UpdateActivity.vue';
 const articles = data.articles;
 const latest = data.latest;
 const featured = latest[0];
+const networkReady = ref(false);
+const starLayer = ref<HTMLElement>();
+let starObserver: IntersectionObserver | undefined;
+let idleTask: number | undefined;
+let firstFrame = 0;
+let secondFrame = 0;
+let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+onMounted(() => {
+  // Let the title and navigation paint before scheduling canvas initialization.
+  firstFrame = requestAnimationFrame(() => {
+    secondFrame = requestAnimationFrame(() => {
+      if ('requestIdleCallback' in window) {
+        idleTask = window.requestIdleCallback(
+          () => {
+            networkReady.value = true;
+          },
+          {timeout: 1000},
+        );
+      } else {
+        fallbackTimer = setTimeout(() => {
+          networkReady.value = true;
+        }, 100);
+      }
+    });
+  });
+  starObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      (entry.target as HTMLElement).style.animationPlayState =
+        entry.isIntersecting ? 'running' : 'paused';
+    }
+  });
+  starLayer.value
+    ?.querySelectorAll('span')
+    .forEach((star) => starObserver!.observe(star));
+});
+onUnmounted(() => {
+  cancelAnimationFrame(firstFrame);
+  cancelAnimationFrame(secondFrame);
+  if (idleTask !== undefined) window.cancelIdleCallback(idleTask);
+  clearTimeout(fallbackTimer);
+  starObserver?.disconnect();
+});
 // Deterministic positions keep the server and client render identical.
 const backgroundStars = Array.from({length: 180}, (_, index) => ({
   left: `${((index * 73.137 + 11.3) % 100).toFixed(3)}%`,
@@ -49,7 +92,7 @@ function search() {
 </script>
 <template>
   <div class="universe-home">
-    <div class="background-stars" aria-hidden="true">
+    <div ref="starLayer" class="background-stars" aria-hidden="true">
       <span
         v-for="(star, index) in backgroundStars"
         :key="index"
@@ -108,7 +151,7 @@ function search() {
         <p class="hero-description hero-subtitle">你我共创世界</p>
       </div>
       <div class="space">
-        <HomeKnowledgeNetwork />
+        <HomeKnowledgeNetwork v-if="networkReady" />
       </div>
 
       <div class="hero-content">

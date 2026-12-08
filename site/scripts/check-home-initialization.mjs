@@ -15,6 +15,10 @@ const {descriptor} = parse(source);
 const mounted = [];
 let positions;
 const sandbox = {
+  ResizeObserver: class {
+    observe() {}
+    disconnect() {}
+  },
   exports: {},
   matchMedia: () => ({matches: false, addEventListener() {}}),
   window: {addEventListener() {}},

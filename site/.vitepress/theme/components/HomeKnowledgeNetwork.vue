@@ -12,6 +12,17 @@ const links = new Map<string, HTMLAnchorElement>();
 const transforms = new WeakMap<HTMLAnchorElement, string>();
 let scene: CelestialOrbit | undefined;
 let media: MediaQueryList;
+let heroTop = 0;
+let scrollRange = 400;
+let lastZoom = '';
+let layoutObserver: ResizeObserver | undefined;
+function measureScrollRange() {
+  const hero = root.value?.closest('.hero');
+  if (!hero) return;
+  heroTop = hero.getBoundingClientRect().top + window.scrollY;
+  scrollRange = Math.max(400, window.innerHeight * 0.8);
+  scrollChanged();
+}
 function register(url: string, el: unknown) {
   if (el) links.set(url, el as HTMLAnchorElement);
   else links.delete(url);
@@ -38,17 +49,15 @@ function release() {
 function updateScrollZoom() {
   scrollFrame = 0;
   if (!root.value || !scene) return;
-  const hero = root.value.closest('.hero')!;
-  const top = hero.getBoundingClientRect().top + window.scrollY;
   const progress = Math.max(
     0,
-    Math.min(
-      1,
-      (window.scrollY - top) / Math.max(400, window.innerHeight * 0.8),
-    ),
+    Math.min(1, (window.scrollY - heroTop) / scrollRange),
   );
-  scene.setScrollZoom(1 + progress * 0.65, media?.matches ?? false);
-  root.value.dataset.scrollZoom = (1 + progress * 0.65).toFixed(3);
+  const zoom = (1 + progress * 0.65).toFixed(3);
+  if (zoom === lastZoom) return;
+  lastZoom = zoom;
+  scene.setScrollZoom(Number(zoom), media?.matches ?? false);
+  root.value.dataset.scrollZoom = zoom;
 }
 function scrollChanged() {
   if (!scrollFrame) scrollFrame = requestAnimationFrame(updateScrollZoom);
@@ -76,14 +85,17 @@ onMounted(() => {
   paused.value = scene.paused;
   media = matchMedia('(prefers-reduced-motion: reduce)');
   media.addEventListener('change', syncMotion);
-  updateScrollZoom();
+  measureScrollRange();
+  layoutObserver = new ResizeObserver(measureScrollRange);
+  if (root.value) layoutObserver.observe(root.value.closest('.hero')!);
   window.addEventListener('scroll', scrollChanged, {passive: true});
-  window.addEventListener('resize', scrollChanged);
+  window.addEventListener('resize', measureScrollRange);
 });
 onUnmounted(() => {
   cancelAnimationFrame(scrollFrame);
   window.removeEventListener('scroll', scrollChanged);
-  window.removeEventListener('resize', scrollChanged);
+  window.removeEventListener('resize', measureScrollRange);
+  layoutObserver?.disconnect();
   scene?.destroy();
   media?.removeEventListener('change', syncMotion);
 });

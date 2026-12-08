@@ -1,10 +1,31 @@
 <script setup lang="ts">
 import {data} from '../activity.data.mts';
+import {ref, onMounted, onUnmounted} from 'vue';
+const activityRoot = ref<HTMLElement>();
+const ready = ref(false);
+let observer: IntersectionObserver | undefined;
+onMounted(() => {
+  observer = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        ready.value = true;
+        observer?.disconnect();
+      }
+    },
+    {rootMargin: '300px'},
+  );
+  if (activityRoot.value) observer.observe(activityRoot.value);
+});
+onUnmounted(() => observer?.disconnect());
 const level = (count: number) =>
   count === 0 ? 0 : count === 1 ? 1 : count <= 3 ? 2 : count <= 6 ? 3 : 4;
 </script>
 <template>
-  <section class="update-activity" aria-labelledby="activity-title">
+  <section
+    ref="activityRoot"
+    class="update-activity"
+    aria-labelledby="activity-title"
+  >
     <header>
       <h2 id="activity-title">更新足迹</h2>
       <span>/</span>
@@ -12,6 +33,7 @@ const level = (count: number) =>
     </header>
     <div v-if="data.available" class="calendar-scroll">
       <div
+        v-if="ready"
         class="activity-grid"
         role="list"
         aria-label="过去52周每天的仓库更新次数，日本时间"
@@ -74,6 +96,7 @@ header p {
   font-size: 12px;
 }
 .calendar-scroll {
+  min-height: 110px;
   overflow-x: auto;
   padding: 2px;
   scrollbar-width: thin;

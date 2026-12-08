@@ -28,6 +28,7 @@
     "html-to-text": "^10.0.1",
     "js-tiktoken": "^1.0.21",
     "jszip": "^3.10.2",
+    "langchain": "^1.6.10",
     "mammoth": "^1.13.0",
     "openai": "^7.47.0",
     "pdf-parse": "^1.1.1",

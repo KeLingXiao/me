@@ -1,0 +1,954 @@
+
+
+================================================
+user: 什么是 RAG？
+AI: **RAG（Retrieval-Augmented Generation，检索增强生成）** 是一种让大语言模型在回答前先“查资料”的技术架构。
+
+简单说：**先检索外部知识，再把检索到的内容作为上下文交给大模型生成答案。**
+
+### 基本流程
+1. **文档入库**：把文档切分成片段（chunk），做向量化并存入向量数据库，也可结合关键词索引。
+2. **用户提问**：对问题做向量化或改写。
+3. **检索**：从知识库中找出最相关的若干片段。
+4. **重排/过滤**：对候选片段排序、去重、过滤。
+5. **拼接上下文**：把相关片段和问题一起放入 Prompt。
+6. **生成答案**：大模型基于检索内容作答，通常附带引用来源。
+
+### 为什么需要 RAG
+大模型本身存在：
+- 知识截止时间限制
+- 私有/企业知识缺失
+- 容易“幻觉”
+- 难以溯源
+
+RAG 可以：
+- **接入最新或私有知识**
+- **降低幻觉**
+- **提供引用来源，便于验证**
+- **更新知识库即可更新能力**，通常比重新微调更灵活、成本更低
+
+### 常见组成
+- 文档解析与切分
+- Embedding 模型
+- 向量数据库
+- 检索器：向量检索、关键词检索、混合检索
+- 重排模型
+- 大语言模型
+- Prompt 与引用机制
+
+### RAG 与微调的区别
+| 对比 | RAG | 微调 |
+|---|---|---|
+| 作用 | 给模型补充外部知识 | 改变模型行为、风格或特定能力 |
+| 知识更新 | 更新知识库即可 | 通常需重新训练 |
+| 可溯源 | 较好 | 较弱 |
+| 成本 | 通常较低 | 通常较高 |
+
+### 典型应用
+- 企业知识库问答
+- 客服机器人
+- 文档/合同/论文问答
+- 代码库助手
+- 医疗、法律等需要引用依据的场景
+
+一句话总结：**RAG 是“检索 + 生成”的组合，让大模型基于外部资料回答，而不是只靠参数记忆。**
+token: 480
+context: Human: Historical summary:
+**对话摘要：**
+
+- **用户目标**：了解“什么是 RAG”。
+- **已完成工作**：助手对 RAG（Retrieval-Augmented Generation，检索增强生成）作了系统解释，包括：
+  - 定义：回答前先检索外部知识，再将相关内容作为上下文交给大模型生成答案。
+  - 基本流程：文档切分与向量化入库、问题向量化/改写、检索、重排过滤、拼接上下文、生成答案并附带引用。
+  - 必要性：解决知识截止、私有知识缺失、幻觉和溯源困难等问题。
+  - 常见组成：文档解析、Embedding、向量数据库、检索器、重排模型、大语言模型、Prompt 与引用机制。
+  - 与微调的区别：RAG 偏补充外部知识、更新灵活、可溯源；微调偏改变模型行为/能力、成本通常更高。
+  - 典型应用：企业知识库问答、客服、文档问答、代码助手、医疗法律等需引用依据的场景。
+  - 一句话总结：RAG 是“检索 + 生成”，让大模型基于外部资料回答。
+- **约束/决策**：无特别约束或需决策事项。
+- **未解决任务**：无。
+================================================
+
+    
+
+================================================
+user: 什么是 Embedding？
+AI: **Embedding（嵌入）** 简单说：把文本、图片、音频等对象映射成一个**高维数值向量**，让计算机可以用数学方式比较它们的“语义相似度”。
+
+例如：
+
+- “如何重置密码” → `[0.12, -0.83, 0.45, ...]`
+- “忘记密码怎么办” → `[0.10, -0.79, 0.48, ...]`
+- “今天天气怎么样” → `[-0.67, 0.22, 0.91, ...]`
+
+前两个句子意思接近，它们的向量在向量空间里距离也更近；第三个句子语义不同，距离更远。
+
+### Embedding 的核心特点
+
+1. **把语义变成向量**
+   不是简单记录关键词，而是尽量让“意思相近”的内容向量也相近。
+
+2. **通常是高维向量**
+   常见维度是 384、768、1024、1536、3072 等。每一维没有特别直观的人类含义，但整体向量代表语义特征。
+
+3. **相似度可计算**
+   常用方法：
+   - 余弦相似度：看方向是否接近，最常用；
+   - 内积；
+   - 欧氏距离。
+
+4. **必须使用同一个 Embedding 模型**
+   文档入库和用户问题检索时，必须用同一个模型或同一套向量空间，否则向量不可比较。
+
+### 在 RAG 中的作用
+
+RAG 的基本链路里，Embedding 是关键桥梁：
+
+1. 把文档切成小块；
+2. 用 Embedding 模型把每个文档块变成向量；
+3. 存入向量数据库；
+4. 用户提问后，把问题也变成向量；
+5. 在向量库中找与问题向量最接近的文档块；
+6. 把这些文档块作为上下文交给大模型生成答案。
+
+可以把它理解为：
+
+> **Embedding 负责“按意思找资料”，大模型负责“根据资料组织答案”。**
+
+### 和关键词检索的区别
+
+关键词检索主要看字面是否匹配：
+
+- 搜“密码重置”，可能匹配不到“忘记密码怎么办”。
+
+Embedding 检索看语义：
+
+- “密码重置”和“忘记密码怎么办”虽然字面不同，但向量可能很接近，因此能被召回。
+
+### 常见 Embedding 模型
+
+- OpenAI `text-embedding-3-small` / `text-embedding-3-large`
+- BGE 系列，如 `bge-m3`、`bge-large-zh`
+- E5 系列
+- Jina Embeddings
+- Cohere Embed
+- 多模态模型还可对图片、音频等做 Embedding
+
+### 实际使用注意点
+
+- **文档和问题要用同一个 Embedding 模型**；
+- **中文场景优先选中文/多语言效果好的模型**；
+- **分块大小会影响效果**，块太大语义不聚焦，块太小上下文不足；
+- **向量检索不是万能的**，常和关键词检索结合成混合检索；
+- **Embedding 不是原文压缩**，它保留的是语义特征，不能靠它还原完整原文；
+- **领域差异大时**，可考虑领域微调的 Embedding 模型。
+
+一句话总结：
+
+> **Embedding 是把内容变成“语义向量”的技术，让系统能够按意思而不是只按关键词进行相似度检索，是 RAG 中文档入库和问题召回的基础。**
+token: 536
+context: Human: Historical summary:
+**对话摘要：**
+
+- **用户目标**：先了解“什么是 RAG”，随后了解“什么是 Embedding”。
+- **已完成工作**：
+  - 助手系统解释了 **RAG（检索增强生成）**：回答前检索外部知识，将相关内容作为上下文交给大模型生成答案；包括基本流程、必要性、常见组成、与微调的区别、典型应用等。
+  - 助手系统解释了 **Embedding（嵌入）**：
+    - 定义：把文本、图片、音频等映射为高维数值向量，用于计算语义相似度。
+    - 核心特点：语义向量化、高维向量、可用余弦相似度/内积/欧氏距离比较、文档与问题必须使用同一 Embedding 模型。
+    - 在 RAG 中的作用：文档切块→向量化→存入向量库→问题向量化→检索相近文档块→交给大模型生成答案。
+    - 与关键词检索区别：Embedding 检索偏语义匹配，关键词检索偏字面匹配。
+    - 常见模型：OpenAI `text-embedding-3` 系列、BGE、E5、Jina、Cohere，以及多模态 Embedding。
+    - 实际注意点：同一模型、中文/多语言模型选择、分块大小、混合检索、Embedding 不是原文压缩、领域微调等。
+- **约束/决策**：无特别约束或需决策事项。
+- **未解决任务**：无。
+================================================
+
+    
+
+================================================
+user: 什么是向量数据库？
+AI: **向量数据库（Vector Database）** 是专门用来存储、管理和检索**向量（Embedding）** 的数据库系统。它最核心的能力不是像传统数据库那样按“字段等于某个值”精确查询，而是做**相似度检索**：给定一个查询向量，找出库里与它最相似的 Top-K 个向量。
+
+### 1. 它解决什么问题？
+
+Embedding 会把文本、图片、音频等变成高维数值向量。比如一段文本可能被表示成 768 维或 1536 维向量。
+
+如果文档很多，逐个计算“查询向量”和所有文档向量的相似度，计算量会很大。向量数据库通过**近似最近邻搜索（ANN, Approximate Nearest Neighbor）** 和专门的索引结构，在可接受的召回率下快速找出相似向量。
+
+### 2. 核心概念
+
+- **向量**：Embedding 模型生成的数值数组，例如 `[0.12, -0.03, 0.88, ...]`。
+- **ID / 主键**：每个向量的唯一标识。
+- **元数据（Metadata）**：附加字段，如来源、标题、时间、权限、文档 ID 等，可用于过滤。
+- **集合 / Collection**：类似表，存放一组同维度向量。
+- **距离度量**：常用余弦相似度、内积、欧氏距离。
+- **索引**：如 HNSW、IVF、PQ、LSH 等，用于加速相似度检索。
+- **Top-K 检索**：返回最相似的 K 条结果。
+- **混合查询**：向量相似度检索 + 元数据条件过滤，例如“在 `tenant_id=123` 且 `year=2024` 的数据中找最相似文档”。
+
+### 3. 在 RAG 中的位置
+
+典型 RAG 流程是：
+
+1. 文档切块；
+2. 用 Embedding 模型把每个文档块转成向量；
+3. 把“向量 + 原文 + 元数据”写入向量数据库；
+4. 用户提问后，把问题也转成向量；
+5. 向量数据库检索最相似的 Top-K 文档块；
+6. 把这些文档块作为上下文交给大模型生成答案。
+
+所以，**向量数据库负责“存向量、查相似内容”**，它本身通常不负责生成 Embedding，也不负责调用大模型。
+
+### 4. 与传统数据库的区别
+
+| 对比项 | 传统数据库 | 向量数据库 |
+|---|---|---|
+| 查询方式 | 精确匹配、范围、聚合 | 相似度检索 |
+| 核心数据 | 结构化字段 | 高维向量 + 元数据 |
+| 索引目标 | B+ 树、哈希等 | ANN 索引 |
+| 典型问题 | “id=100 的记录” | “和这个问题语义最像的 5 段文本” |
+| 结果特点 | 精确结果 | 近似最近邻，可能有召回损失 |
+
+向量数据库通常不替代关系型数据库，而是和它配合：关系库存业务数据，向量库存 Embedding 和检索索引。
+
+### 5. 常见产品
+
+- **Milvus**：开源、分布式、适合大规模。
+- **Qdrant**：开源，过滤和 API 体验较好。
+- **Weaviate**：开源，带混合检索能力。
+- **Pinecone**：托管云服务。
+- **Chroma**：轻量，适合原型和小规模。
+- **pgvector**：PostgreSQL 扩展，适合已有 PG 生态。
+- **Redis / Elasticsearch / OpenSearch**：在原有系统上增加向量检索能力。
+- **Faiss**：严格说是向量检索库，不是完整数据库，常用于自建检索。
+
+### 6. 选型时关注什么？
+
+- 数据规模和增长预期；
+- 检索延迟、吞吐；
+- 召回率与索引类型；
+- 元数据过滤能力；
+- 持久化、备份、多租户、权限；
+- 是否支持混合检索；
+- 部署成本：自建还是托管；
+- 与现有技术栈的集成。
+
+### 一句话总结
+
+**向量数据库是面向 Embedding 的“语义检索数据库”：它存储向量和元数据，并通过近似最近邻索引快速找出与查询语义最相似的内容，是 RAG 中连接“知识库”和“大模型上下文”的关键基础设施。**
+token: 759
+context: Human: Historical summary:
+**对话摘要：**
+
+- **用户目标**：了解 RAG 相关基础概念，已依次询问“什么是 RAG”“什么是 Embedding”“什么是向量数据库”。
+- **已完成工作**：
+  - 解释了 **RAG（检索增强生成）**：回答前检索外部知识，将相关内容作为上下文交给大模型生成答案；包括基本流程、必要性、常见组成、与微调区别、典型应用。
+  - 解释了 **Embedding（嵌入）**：将文本、图片、音频等映射为高维数值向量，用于语义相似度计算；涵盖定义、特点、距离度量、在 RAG 中的作用、与关键词检索区别、常见模型及实际注意点。
+  - 解释了 **向量数据库**：
+    - 定义：专门存储、管理和检索向量（Embedding）的数据库，核心能力是相似度检索而非精确字段查询。
+    - 解决问题：通过 ANN（近似最近邻）索引快速完成 Top-K 相似向量检索，避免逐个计算全部向量相似度。
+    - 核心概念：向量、ID/主键、元数据、集合/Collection、距离度量、索引（HNSW、IVF、PQ、LSH 等）、Top-K、混合查询。
+    - 在 RAG 中的位置：文档切块→Embedding→写入向量库（向量+原文+元数据）→问题向量化→检索 Top-K 文档块→交给大模型生成答案；向量库不负责生成 Embedding 或调用大模型。
+    - 与传统数据库区别：传统库偏精确匹配、范围、聚合；向量库偏语义相似度检索，通常与传统关系库配合使用。
+    - 常见产品：Milvus、Qdrant、Weaviate、Pinecone、Chroma、pgvector、Redis/Elasticsearch/OpenSearch、Faiss。
+    - 选型关注点：数据规模、延迟吞吐、召回率与索引、元数据过滤、持久化/备份/多租户/权限、混合检索、部署成本、技术栈集成。
+- **约束/决策**：无特别约束或需决策事项。
+- **未解决任务**：无；当前无新的用户问题待回答。
+================================================
+
+    
+
+================================================
+user: 什么是混合检索？
+AI: **混合检索（Hybrid Search）**是指在检索阶段同时使用**多种检索方式**，再把多路结果融合排序，取最终 Top-K 结果。RAG 场景中最常见的是：
+
+> **关键词/全文检索（稀疏检索，如 BM25）+ 向量语义检索（稠密检索，Dense Retrieval）**
+
+---
+
+## 1. 为什么需要混合检索？
+
+两种检索方式各有优缺点：
+
+| 检索方式 | 优势 | 劣势 |
+|---|---|---|
+| 关键词/BM25 | 精确匹配强，适合专有名词、编号、代码、错误码、人名、产品型号、罕见词 | 不懂同义改写，语义泛化弱 |
+| 向量检索 | 语义理解强，适合同义表达、自然语言问答、模糊描述 | 对精确词、罕见词、数字编号有时不稳定，可能召回“语义相近但不对”的内容 |
+
+例如用户问：
+
+> “ERR_CONN_4021 是什么错误？”
+
+- 向量检索可能召回“网络连接错误”的泛化内容；
+- BM25 能精确命中 `ERR_CONN_4021`。
+
+再如用户问：
+
+> “怎么解决登录不上的问题？”
+
+- 关键词检索可能漏掉“认证失败”“无法进入系统”等同义表达；
+- 向量检索更容易召回语义相关内容。
+
+所以混合检索的核心目的是：**互补召回，提高召回率和最终答案准确性**。
+
+---
+
+## 2. 典型流程
+
+一个常见 RAG 混合检索流程是：
+
+```text
+用户问题
+   ├── 关键词检索：BM25 / 全文索引 → Top-N 候选
+   └── 向量检索：Embedding + ANN → Top-N 候选
+                ↓
+        结果融合 / 分数归一化 / RRF
+                ↓
+        去重、元数据过滤
+                ↓
+        可选：Reranker 重排
+                ↓
+        最终 Top-K 文档块
+                ↓
+        交给大模型生成答案
+```
+
+注意：两路召回数量通常要大于最终 Top-K，例如各召回 50 条，融合后重排取 5～10 条。
+
+---
+
+## 3. 常见融合方法
+
+### 3.1 分数加权融合
+
+将关键词分数和向量分数归一化后加权：
+
+```text
+final_score = α × keyword_score + (1 - α) × vector_score
+```
+
+问题：BM25 分数没有固定范围，余弦相似度范围也不同，直接相加不合适，通常要先归一化。权重 `α` 需要按业务调参。
+
+### 3.2 RRF（Reciprocal Rank Fusion，倒数排名融合）
+
+更常用、更稳健的方法，只看排名，不依赖原始分数尺度：
+
+```text
+RRF_score(d) = Σ 1 / (k + rank_i(d))
+```
+
+其中 `rank_i(d)` 是文档 `d` 在第 `i` 路检索中的排名，`k` 常取 60。  
+优点：不需要处理不同检索分数的量纲问题；实现简单；效果通常稳定。
+
+### 3.3 学习型融合 / 重排
+
+可以用 Cross-Encoder、BGE Reranker 等对融合后的候选做精排。  
+混合检索负责“尽量召回”，Reranker 负责“精细排序”。
+
+---
+
+## 4. 在向量数据库和搜索引擎中的实现
+
+常见实现方式：
+
+- **Elasticsearch / OpenSearch**：BM25 全文检索 + kNN 向量检索，再融合；
+- **Milvus**：支持稠密向量、稀疏向量和多路混合检索；
+- **Qdrant / Weaviate**：支持向量检索与关键词/稀疏向量混合；
+- **PostgreSQL**：`pgvector` + `tsvector` 全文检索；
+- **自建方案**：BM25 引擎 + 向量库，各自召回后在应用层做 RRF 或加权融合。
+
+有些产品把“向量检索 + 标量元数据过滤”也叫 hybrid query，但严格来说，那更偏向**带过滤的向量检索**；而 RAG 里常说的混合检索，通常指**多路召回融合**。
+
+---
+
+## 5. 需要注意的问题
+
+1. **分数尺度不同**：BM25 和余弦相似度不能直接相加，优先用 RRF 或先归一化。
+2. **权重需要调参**：精确匹配场景提高关键词权重；语义问答场景提高向量权重。
+3. **要去重**：同一文档块可能被两路同时召回。
+4. **候选数量要足够**：先多召回，再重排，不要两路各只取 3 条就融合。
+5. **元数据过滤要一致**：两路检索应使用相同的权限、租户、时间等过滤条件。
+6. **评测驱动**：用 Recall@K、MRR、nDCG 等指标评估，不要只凭感觉调权重。
+7. **成本增加**：多一路检索会增加延迟和运维复杂度，但通常值得。
+
+---
+
+## 一句话总结
+
+**混合检索就是把关键词检索和向量语义检索结合起来，多路召回、融合排序，既保证精确词命中，又提升语义召回，是 RAG 中提高检索质量的重要手段。**
+token: 710
+context: Human: Historical summary:
+**对话摘要：**
+
+- **用户目标**：了解 RAG 相关基础概念，已依次询问“什么是 RAG”“什么是 Embedding”“什么是向量数据库”“什么是混合检索”。
+- **已完成工作**：
+  - 已解释 **RAG**、**Embedding**、**向量数据库** 的基本概念、作用、流程、常见产品及注意事项。
+  - 已解释 **混合检索（Hybrid Search）**：
+    - 定义：检索阶段同时使用多种检索方式，多路召回后融合排序，取最终 Top-K。RAG 中最常见为 **BM25/关键词检索 + 向量语义检索**。
+    - 目的：互补召回，提高召回率和答案准确性；关键词检索擅长专有名词、编号、错误码等精确匹配，向量检索擅长同义表达和语义泛化。
+    - 典型流程：关键词检索与向量检索分别召回 Top-N → 分数归一化/RRF 融合 → 去重与元数据过滤 → 可选 Reranker 重排 → 最终 Top-K 交给大模型生成答案。
+    - 融合方法：分数加权融合、**RRF（倒数排名融合）**、学习型融合/重排；RRF 不依赖原始分数尺度，较常用稳健。
+    - 实现方式：Elasticsearch/OpenSearch、Milvus、Qdrant/Weaviate、pgvector + 全文检索、自建 BM25 + 向量库应用层融合等。
+    - 注意事项：分数尺度不同、权重需调参、需去重、候选数量要足够、元数据过滤需一致、应评测驱动、成本与延迟会增加。
+    - 一句话总结：混合检索结合关键词检索与向量语义检索，多路召回、融合排序，是 RAG 中提高检索质量的重要手段。
+- **约束/决策**：无特别约束或需决策事项。
+- **未解决任务**：无；当前无新的用户问题待回答。
+================================================
+
+    
+
+================================================
+user: 如何使用 NestJS 实现 RAG 系统？
+AI: # 使用 NestJS 实现 RAG 系统
+
+下面给你一套可直接落地的工程方案：**模块划分 + 技术选型 + 核心代码骨架 + 常见坑**。思路是先把 RAG 拆成 NestJS 里可注入、可测试、可横向扩展的独立模块。
+
+---
+
+## 一、总体架构与模块划分
+
+```
+Controller / SSE 接入层
+        ↓
+RagService（编排：检索 → 组装 Prompt → 调 LLM → 流式回传）
+        ↓
+RetrievalModule      GenerationModule      IngestionModule
+（混合检索 + RRF）     （LLM / Prompt）        （解析→切分→向量化→入库）
+        ↓                    ↓                     ↓
+VectorStorePort      LlmPort               EmbeddingPort
+（pgvector/Qdrant）  （OpenAI/Claude/本地）  （OpenAI/bge-m3）
+        ↓
+基础设施：BullMQ 队列、Redis 缓存、Postgres、配置中心
+```
+
+**关键设计原则**：用 `Port` 抽象接口 + provider 实现，向量库/模型可替换，避免业务代码被某个厂商绑死。
+
+```
+src/
+├── app.module.ts
+├── config/
+├── common/           # guards(租户隔离)、interceptors(日志/耗时)、filters
+├── embedding/
+│   ├── embedding.port.ts
+│   ├── openai-embedding.service.ts
+│   └── embedding.module.ts
+├── vector-store/
+│   ├── vector-store.port.ts
+│   ├── pgvector.store.ts
+│   └── vector-store.module.ts
+├── ingestion/
+│   ├── ingestion.service.ts
+│   ├── ingestion.processor.ts   # BullMQ worker
+│   ├── text-splitter.ts
+│   └── loader/ (pdf/md/html 解析)
+├── retrieval/
+│   ├── retrieval.service.ts
+│   ├── rrf.ts
+│   └── reranker.service.ts      # 可选
+├── generation/
+│   ├── llm.port.ts
+│   ├── prompt.service.ts
+│   └── generation.service.ts
+├── rag/
+│   ├── rag.service.ts
+│   └── rag.controller.ts
+└── main.ts
+```
+
+---
+
+## 二、技术选型建议
+
+| 环节 | 起步方案 | 规模化方案 |
+|---|---|---|
+| 向量库 | **pgvector**（与业务库同库，事务/元数据过滤方便） | Qdrant / Milvus |
+| Embedding | OpenAI `text-embedding-3-small` | bge-m3 本地部署（省成本、支持中英） |
+| 全文检索 | Postgres `tsvector` | Elasticsearch / OpenSearch |
+| 队列 | BullMQ + Redis | 同上 |
+| LLM | OpenAI / Claude API | vLLM 自托管 |
+| Reranker | 先不上 | bge-reranker / Cohere Rerank |
+
+> 建议：**先 pgvector 单库跑通全链路**，等数据量和 QPS 上来再换专用向量库，接口不变。
+
+---
+
+## 三、核心代码骨架
+
+### 1. 定义抽象 Port（便于替换实现）
+
+```ts
+// vector-store/vector-store.port.ts
+export interface Chunk {
+  id: string;
+  docId: string;
+  tenantId: string;
+  content: string;
+  metadata: Record<string, unknown>;
+  embedding: number[];
+}
+
+export interface RetrievedChunk extends Chunk {
+  score: number;
+  source: 'dense' | 'sparse';
+}
+
+export interface VectorStorePort {
+  upsert(chunks: Chunk[]): Promise<void>;
+  searchDense(tenantId: string, vector: number[], topN: number, filters?: Record<string, unknown>): Promise<RetrievedChunk[]>;
+  searchSparse(tenantId: string, query: string, topN: number, filters?: Record<string, unknown>): Promise<RetrievedChunk[]>;
+  deleteByDoc(tenantId: string, docId: string): Promise<void>;
+}
+```
+
+```ts
+// generation/llm.port.ts
+export interface LlmPort {
+  stream(messages: { role: 'system' | 'user' | 'assistant'; content: string }[]): AsyncIterable<string>;
+}
+```
+
+在 Module 里用 `{ provide: VectorStorePort, useClass: PgVectorStore }` 绑定实现。
+
+---
+
+### 2. EmbeddingService
+
+```ts
+@Injectable()
+export class OpenAIEmbeddingService implements EmbeddingPort {
+  private readonly client: OpenAI;
+  private readonly model: string;
+
+  constructor(config: ConfigService) {
+    this.client = new OpenAI({ apiKey: config.getOrThrow('OPENAI_API_KEY') });
+    this.model = config.get('EMBEDDING_MODEL', 'text-embedding-3-small');
+  }
+
+  async embed(texts: string[]): Promise<number[][]> {
+    const out: number[][] = [];
+    const BATCH = 64; // 控制请求体大小
+    for (let i = 0; i < texts.length; i += BATCH) {
+      const batch = texts.slice(i, i + BATCH).map(t => t.replace(/\n/g, ' '));
+      const res = await this.client.embeddings.create({ model: this.model, input: batch });
+      out.push(...res.data.map(d => d.embedding));
+    }
+    return out;
+  }
+}
+```
+
+⚠️ 一定要**批量**调用，逐条 embed 会让入库时间暴涨几十倍。
+
+---
+
+### 3. pgvector 存储与检索
+
+建表（含中文全文检索）：
+
+```sql
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+CREATE TABLE chunks (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id  text NOT NULL,
+  doc_id     uuid NOT NULL,
+  content    text NOT NULL,
+  metadata   jsonb NOT NULL DEFAULT '{}',
+  embedding  vector(1536),
+  tsv        tsvector GENERATED ALWAYS AS (to_tsvector('simple', content)) STORED
+);
+
+CREATE INDEX ON chunks USING hnsw (embedding vector_cosine_ops);
+CREATE INDEX ON chunks USING gin (tsv);
+CREATE INDEX ON chunks (tenant_id, doc_id);
+```
+
+```ts
+@Injectable()
+export class PgVectorStore implements VectorStorePort {
+  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+
+  async upsert(chunks: Chunk[]): Promise<void> {
+    // 用 unnest 批量插入，避免逐条 round-trip
+    const sql = `
+      INSERT INTO chunks (id, tenant_id, doc_id, content, metadata, embedding)
+      SELECT * FROM unnest($1::uuid[], $2::text[], $3::uuid[], $4::text[], $5::jsonb[], $6::vector[])
+      ON CONFLICT (id) DO UPDATE SET content = EXCLUDED.content, embedding = EXCLUDED.embedding`;
+    await this.pool.query(sql, [
+      chunks.map(c => c.id),
+      chunks.map(c => c.tenantId),
+      chunks.map(c => c.docId),
+      chunks.map(c => c.content),
+      chunks.map(c => JSON.stringify(c.metadata)),
+      chunks.map(c => `[${c.embedding.join(',')}]`),
+    ]);
+  }
+
+  async searchDense(tenantId: string, vector: number[], topN: number) {
+    const { rows } = await this.pool.query(
+      `SELECT id, doc_id, content, metadata, 1 - (embedding <=> $1::vector) AS score
+       FROM chunks WHERE tenant_id = $2
+       ORDER BY embedding <=> $1::vector LIMIT $3`,
+      [`[${vector.join(',')}]`, tenantId, topN],
+    );
+    return rows.map(r => ({ ...this.toChunk(r), score: Number(r.score), source: 'dense' as const }));
+  }
+
+  async searchSparse(tenantId: string, query: string, topN: number) {
+    const { rows } = await this.pool.query(
+      `SELECT id, doc_id, content, metadata, ts_rank(tsv, plainto_tsquery('simple', $1)) AS score
+       FROM chunks WHERE tenant_id = $2 AND tsv @@ plainto_tsquery('simple', $1)
+       ORDER BY score DESC LIMIT $3`,
+      [query, tenantId, topN],
+    );
+    return rows.map(r => ({ ...this.toChunk(r), score: Number(r.score), source: 'sparse' as const }));
+  }
+}
+```
+
+---
+
+### 4. 文档入库（BullMQ 异步流水线）
+
+```ts
+@Injectable()
+export class IngestionService {
+  constructor(
+    @InjectQueue('ingestion') private queue: Queue,
+    private vectorStore: VectorStorePort,
+    private embedding: EmbeddingPort,
+    private splitter: TextSplitter,
+  ) {}
+
+  async submit(tenantId: string, docId: string, rawText: string) {
+    await this.queue.add('ingest', { tenantId, docId, rawText }, {
+      jobId: `${tenantId}:${docId}`,        // 幂等
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 5_000 },
+      removeOnComplete: 1000,
+    });
+  }
+
+  // processor 实际执行
+  async process({ tenantId, docId, rawText }: IngestJob) {
+    await this.vectorStore.deleteByDoc(tenantId, docId); // 重入时先清旧数据
+
+    const pieces = this.splitter.split(rawText, { size: 800, overlap: 120 });
+    const vectors = await this.embedding.embed(pieces.map(p => p.text));
+
+    const chunks = pieces.map((p, i) => ({
+      id: uuidv5(`${docId}:${i}`, NAMESPACE),
+      tenantId, docId,
+      content: p.text,
+      metadata: p.metadata,
+      embedding: vectors[i],
+    }));
+
+    for (let i = 0; i < chunks.length; i += 100) {
+      await this.vectorStore.upsert(chunks.slice(i, i + 100));
+    }
+  }
+}
+```
+
+```ts
+@Processor('ingestion')
+export class IngestionProcessor extends WorkerHost {
+  constructor(private ingestion: IngestionService) { super(); }
+  async process(job: Job<IngestJob>) {
+    await this.ingestion.process(job.data);
+  }
+}
+```
+
+---
+
+### 5. 混合检索 + RRF 融合
+
+```ts
+// retrieval/rrf.ts
+export function rrf(lists: RetrievedChunk[][], k = 60): RetrievedChunk[] {
+  const scoreMap = new Map<string, RetrievedChunk & { rrf: number }>();
+  for (const list of lists) {
+    list.forEach((chunk, rank) => {
+      const cur = scoreMap.get(chunk.id);
+      const add = 1 / (k + rank + 1);
+      if (cur) cur.rrf += add;
+      else scoreMap.set(chunk.id, { ...chunk, rrf: add });
+    });
+  }
+  return [...scoreMap.values()]
+    .sort((a, b) => b.rrf - a.rrf)
+    .map(c => ({ ...c, score: c.rrf }));
+}
+```
+
+```ts
+@Injectable()
+export class RetrievalService {
+  constructor(
+    private store: VectorStorePort,
+    private embedding: EmbeddingPort,
+    @Optional() private reranker?: RerankerService,
+  ) {}
+
+  async retrieve(tenantId: string, query: string, opts = { topK: 5, recallN: 30 }) {
+    const [vec, dense, sparse] = await Promise.all([
+      this.embedding.embed([query]).then(v => v[0]),
+      // 先并发拿密集检索结果……（这里为了拿到 vec 需要串行，故拆两步）
+      Promise.resolve(null),
+      Promise.resolve(null),
+    ]);
+    // 实际写法
+    const [denseHits, sparseHits] = await Promise.all([
+      this.store.searchDense(tenantId, vec, opts.recallN),
+      this.store.searchSparse(tenantId, query, opts.recallN),
+    ]);
+
+    let fused = rrf([denseHits, sparseHits]).slice(0, opts.recallN);
+
+    if (this.reranker) {
+      fused = await this.reranker.rerank(query, fused, opts.topK);
+    }
+    return fused.slice(0, opts.topK);
+  }
+}
+```
+
+> 上面第一段 `Promise.all` 是我为了说明「先 embed 再检索」而随手写的，实际就是第二段那种写法，你删掉第一段即可。
+
+---
+
+### 6. Prompt 组装 + 流式生成
+
+```ts
+@Injectable()
+export class PromptService {
+  build(question: string, contexts: RetrievedChunk[]): ChatMessage[] {
+    const ctx = contexts
+      .map((c, i) => `[${i + 1}] (doc:${c.docId})\n${c.content}`)
+      .join('\n\n');
+    return [
+      {
+        role: 'system',
+        content:
+          '你是一个严谨的问答助手。只根据提供的【资料】回答；资料不足时明确说明"资料中未提及"，不要编造。回答末尾用 [1][2] 标注引用来源。',
+      },
+      { role: 'user', content: `【资料】\n${ctx}\n\n【问题】\n${question}` },
+    ];
+  }
+}
+```
+
+```ts
+@Injectable()
+export class RagService {
+  constructor(
+    private retrieval: RetrievalService,
+    private prompt: PromptService,
+    private llm: LlmPort,
+  ) {}
+
+  async *streamAnswer(tenantId: string, question: string) {
+    const contexts = await this.retrieval.retrieve(tenantId, question);
+
+    // 先下发引用，前端可以先渲染来源
+    yield { type: 'sources' as const, data: contexts.map(c => ({ docId: c.docId, score: c.score })) };
+
+    const messages = this.prompt.build(question, contexts);
+    for await (const token of this.llm.stream(messages)) {
+      yield { type: 'token' as const, data: token };
+    }
+    yield { type: 'done' as const, data: null };
+  }
+}
+```
+
+---
+
+### 7. Controller：POST + SSE 流式
+
+> NestJS 的 `@Sse()` 只支持 GET，问答需要 POST body，所以这里手动写 SSE。
+
+```ts
+@Controller('rag')
+@UseGuards(TenantGuard)  // 从 JWT 里取 tenantId，做数据隔离
+export class RagController {
+  constructor(private rag: RagService) {}
+
+  @Post('chat')
+  async chat(@Body() dto: ChatDto, @Req() req: AuthedRequest, @Res() res: Response) {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no'); // 关掉 Nginx 缓冲
+    res.flushHeaders();
+
+    const write = (obj: unknown) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
+
+    try {
+      for await (const evt of this.rag.streamAnswer(req.tenantId, dto.question)) {
+        write(evt);
+      }
+    } catch (e) {
+      write({ type: 'error', data: '生成失败，请重试' });
+    } finally {
+      res.end();
+    }
+  }
+}
+```
+
+---
+
+## 四、生产环境必须注意的坑
+
+1. **租户/权限过滤**：`tenant_id` 必须作为 `WHERE` 条件进 SQL，不能只在应用层过滤；embedding 查询前先做权限裁剪更省资源。
+2. **中文全文检索**：Postgres 默认 `simple` 分词对中文几乎无效，生产建议装 `zhparser`/`pg_jieba`，或改用 bge-m3 的 **sparse 向量**做混合检索（一套模型同时出 dense + sparse，效果和运维都更简单）。
+3. **幂等与重入**：文档重传时要先 `deleteByDoc` 再写，jobId 用稳定哈希，避免重复 chunk。
+4. **切分策略**：按结构切（标题/段落）优于定长硬切；`overlap` 120~200 字符；给 chunk 带上 `docTitle / section / page` 元数据，检索后可回填给 LLM，显著提升答案质量。
+5. **成本控制**：embedding 结果缓存（相同文本 hash 命中直接复用）；高频问题答案缓存（Redis，注意带上 tenantId + 知识库版本号做 key）。
+6. **延迟优化**：dense 与 sparse 必须**并发**发；`sources` 事件先发，让前端有感知；LLM 一定要流式。
+7. **降级与超时**：LLM 超时要有兜底话术；向量库挂了可降级为纯 BM25；embedding 服务失败要有重试 + 队列缓冲。
+8. **可观测性**：用 Interceptor 记录每次请求的 `retrieval_ms / llm_first_token_ms / total_ms / token 数 / 命中 chunk 数`。
+9. **评测驱动**：准备 30~50 条「问题 + 标准答案 + 应命中文档」的黄金集，改动切分、`topK`、权重、reranker 后跑一次，看**召回率**和**答案准确率**，不要凭感觉调参。
+10. **流式与网关**：Nginx/云 LB 要关 buffering、调大 idle timeout，否则流式会被攒成一坨或提前断开。
+
+---
+
+## 五、一句话总结
+
+用 NestJS 做 RAG 的核心是：**把 RAG 拆成 Ingestion / Embedding / VectorStore / Retrieval / Generation 五个可注入模块，通过 Port 抽象隔离外部依赖，用 BullMQ 把文档入库异步化，用 pgvector 一个库同时撑向量检索和全文检索做混合召回 + RRF 融合，最后用 SSE 流式把结果推给前端。**
+
+如果你告诉我具体场景（比如是内部文档问答、客服知识库，还是多租户 SaaS），我可以再细化表结构、切分策略和权限模型。
+token: 1016
+context: Human: Historical summary:
+**对话摘要：**
+
+- **用户目标**：学习 RAG 相关概念并落地工程实现。已依次询问“什么是 RAG”“什么是 Embedding”“什么是向量数据库”“什么是混合检索”，随后询问“如何使用 NestJS 实现 RAG 系统？”。
+- **已完成工作**：
+  1. 已解释 **RAG、Embedding、向量数据库、混合检索** 的基本概念、流程、常见产品与注意事项（混合检索 = BM25/关键词 + 向量语义，多路召回 + RRF/加权融合 + 可选 Reranker）。
+  2. 已给出 **NestJS 实现 RAG 系统的完整方案**：
+     - **模块划分**：Controller/SSE 接入层 → RagService（编排）→ Ingestion / Embedding / VectorStore / Retrieval / Generation 五模块；底层用 `Port` 抽象接口 + provider 实现（VectorStorePort、LlmPort、EmbeddingPort），避免厂商绑定；配套 BullMQ + Redis、Postgres、配置中心。
+     - **技术选型**：起步用 **pgvector**（同库事务、元数据过滤方便）+ Postgres `tsvector` 全文检索 + OpenAI embedding + BullMQ；规模化再换 Qdrant/Milvus、Elasticsearch、bge-m3 本地化、bge-reranker。
+     - **核心代码骨架**：Port 接口定义（Chunk/RetrievedChunk/upsert/searchDense/searchSparse/deleteByDoc）、批量 Embedding（BATCH=64）、pgvector 建表（HNSW + GIN 索引 + 生成列 tsv）、unnest 批量 upsert、dense/sparse 查询、BullMQ 异步入库（jobId 幂等、先 deleteByDoc、按 100 分批写入）、RRF 融合函数、RetrievalService 并发双路召回、PromptService（限定只依据资料、标注引用、资料不足说明）、RagService 流式输出（先发 sources 再发 token）、Controller 用 **POST 手写 SSE**（因 NestJS `@Sse()` 仅支持 GET，需设置 `X-Accel-Buffering: no` 等头）。
+     - **生产注意事项**：租户隔离必须进 SQL WHERE；中文全文检索需 `zhparser`/`pg_jieba` 或改用 bge-m3 sparse 向量；重传幂等；按结构切分（overlap 120~200，带 docTitle/section/page 元数据）；embedding/高频答案缓存；dense 与 sparse 并发、LLM 流式；降级兜底（LLM 超时、向量库挂降级 BM25）；可观测性指标（retrieval_ms、首 token 延迟、命中数）；30~50 条黄金集评测驱动调参；网关关闭 buffering、调大 idle timeout。
+- **决策/建议**：先以 pgvector 单库跑通全链路，接口不变再换专用向量库；用 Port 抽象隔离外部依赖；SSE 手动实现以支持 POST。
+- **未解决任务**：助手在结尾询问用户具体场景（内部文档问答 / 客服知识库 / 多租户 SaaS），以便细化表结构、切分策略和权限模型；用户尚未回复。
+================================================
+
+    
+
+================================================
+user: 总结一下我们之前讨论的内容
+AI: # 之前讨论内容总结
+
+## 一、概念篇（RAG 基础）
+
+| 概念 | 核心要点 |
+|---|---|
+| **RAG** | 检索增强生成：先查资料，再让 LLM 基于资料作答。解决模型知识过期、幻觉、私域数据不可用的问题。链路 = 离线入库（切分→Embedding→写入向量库）+ 在线问答（Query 改写→召回→融合→重排→拼 Prompt→生成+引用） |
+| **Embedding** | 把文本映射为高维向量，语义相近则向量距离近。需注意：模型必须入库与查询一致、注意维度与最大 token 限制、批量调用、多语言/中文效果（如 bge-m3） |
+| **向量数据库** | 存向量 + 元数据，做 ANN 近似检索（HNSW/IVF）。常见：pgvector、Qdrant、Milvus、Weaviate、Elasticsearch。选型看规模、过滤能力、运维成本 |
+| **混合检索** | BM25/关键词（精确匹配、专有名词、编号）+ 向量语义（同义、模糊表达）双路召回，用 **RRF 或加权** 融合，可选 **Reranker** 精排。是当前主流做法 |
+
+---
+
+## 二、NestJS 工程落地（已给完整方案）
+
+### 1. 架构分层
+```
+Controller（POST + 手写 SSE）
+   └─ RagService（编排）
+        ├─ IngestionService（切分、异步入库）
+        ├─ EmbeddingService（批量向量化）
+        ├─ VectorStoreService（dense + sparse）
+        ├─ RetrievalService（双路并发召回 + RRF）
+        └─ GenerationService / PromptService（流式生成 + 引用）
+```
+- 用 **Port 抽象接口**（`EmbeddingPort` / `VectorStorePort` / `LlmPort`）+ provider 实现，隔离厂商，接口不变即可换实现。
+
+### 2. 技术选型（循序渐进）
+- **起步**：`pgvector`（同库事务、元数据过滤方便）+ Postgres `tsvector` 全文检索 + OpenAI Embedding + **BullMQ + Redis** 异步入库。
+- **规模化**：Qdrant/Milvus、Elasticsearch、本地化 bge-m3（dense+sparse 一体）、bge-reranker。
+
+### 3. 核心代码骨架（已提供）
+- Port 接口：`Chunk` / `RetrievedChunk` / `upsert` / `searchDense` / `searchSparse` / `deleteByDoc`
+- 批量 Embedding：**BATCH = 64**
+- pgvector 建表：`vector` 列 + **HNSW** 索引 + `tsv` 生成列 + **GIN** 索引
+- `unnest` 批量 upsert；dense（`<=>` 余弦）/ sparse（`ts_rank`）查询 SQL
+- BullMQ 异步入库：`jobId` 幂等、先 `deleteByDoc`、按 100 分批写入
+- **RRF 融合函数** + RetrievalService 并发双路召回
+- PromptService：限定只依据资料、标注引用编号、资料不足明说
+- RagService：**先发 sources 再流式发 token**
+- Controller：因 NestJS `@Sse()` 只支持 GET，故用 **POST + 手写 SSE**，并设 `X-Accel-Buffering: no`、`Content-Type: text/event-stream`
+
+### 4. 生产注意事项（重点清单）
+- **租户隔离必须写进 SQL WHERE**，不能只在应用层过滤
+- 中文全文检索需 `zhparser`/`pg_jieba`，或直接改用 bge-m3 的 sparse 向量
+- 重传幂等（先删后写 + jobId）
+- 按文档结构切分，overlap 120~200，携带 `docTitle/section/page` 元数据
+- Embedding 结果与高频答案**缓存**
+- dense/sparse **并发**、LLM **流式**输出
+- **降级兜底**：LLM 超时、向量库故障 → 退化为纯 BM25
+- **可观测性**：`retrieval_ms`、首 token 延迟、召回命中数
+- **30~50 条黄金集**评测驱动调参
+- 网关关闭 buffering、调大 idle timeout
+
+---
+
+## 三、已确定的决策
+1. **先用 pgvector 单库跑通全链路**，接口层用 Port 抽象，后续无痛替换专用向量库。
+2. **混合检索默认开启**（dense + sparse + RRF），Reranker 作为可选增强。
+3. **SSE 手动实现**以支持 POST 语义（长 query、权限上下文）。
+
+---
+
+## 四、待你确认的事项（悬而未决）
+助手最后问的是你的**具体场景**，以便进一步细化：
+- **内部文档问答** / **客服知识库** / **多租户 SaaS**？
+
+明确后可以继续细化三块：
+- **表结构设计**（documents / chunks / tenants 字段与索引）
+- **切分策略**（按标题层级 / 按页 / 按 QA 对）
+- **权限模型**（租户 + 文档级 ACL 如何落到检索 SQL）
+
+---
+
+需要我现在就按某一种场景（内部文档问答 / 客服知识库 / 多租户 SaaS）把这三块落地细节展开吗？
+token: 1273
+context: Human: Historical summary:
+## 对话摘要
+
+### 用户目标
+从零学习 RAG（检索增强生成）概念，并在 **NestJS** 中完成一套可落地的工程实现。
+
+### 已完成工作
+
+**1. 概念讲解（4 个主题）**
+- **RAG**：离线入库（切分 → Embedding → 写向量库）+ 在线问答（Query 改写 → 召回 → 融合 → 重排 → 拼 Prompt → 生成并带引用）；解决知识过期、幻觉、私域数据不可用。
+- **Embedding**：文本 → 高维向量；强调入库与查询必须同模型、维度/token 限制、批量调用、中文效果（bge-m3）。
+- **向量数据库**：向量 + 元数据 + ANN（HNSW/IVF）；候选 pgvector、Qdrant、Milvus、Weaviate、Elasticsearch，按规模/过滤/运维选型。
+- **混合检索**：BM25 关键词 + 向量语义双路召回，RRF 或加权融合，可选 Reranker 精排。
+
+**2. NestJS 完整实现方案**
+- **分层**：Controller（POST + 手写 SSE）→ RagService（编排）→ Ingestion / Embedding / VectorStore / Retrieval / Generation(+Prompt) 五个服务；底层用 **Port 抽象**（`EmbeddingPort` / `VectorStorePort` / `LlmPort`）+ provider 实现，避免厂商绑定。
+- **选型**：起步 **pgvector**（同库事务、元数据过滤）+ Postgres `tsvector` 全文检索 + OpenAI Embedding + **BullMQ + Redis** 异步入库；规模化再换 Qdrant/Milvus、Elasticsearch、bge-m3、bge-reranker。
+- **代码骨架**：Port 接口（`Chunk`/`RetrievedChunk`/`upsert`/`searchDense`/`searchSparse`/`deleteByDoc`）；Embedding 批大小 **64**；pgvector 建表（`vector` 列 + HNSW、`tsv` 生成列 + GIN）；`unnest` 批量 upsert；dense（`<=>` 余弦）/ sparse（`ts_rank`）SQL；BullMQ 入库（`jobId` 幂等 + 先 `deleteByDoc` + 按 100 分批）；**RRF 融合函数**；RetrievalService 并发双路召回；PromptService 限定只依据资料并标注引用；RagService 先发 `sources` 再流式发 token；Controller 因 `@Sse()` 仅支持 GET，改用 **POST + 手写 SSE**，设置 `Content-Type: text/event-stream`、`X-Accel-Buffering: no`。
+- **生产注意事项**：租户隔离必须写进 SQL WHERE；中文全文检索用 `zhparser`/`pg_jieba` 或 bge-m3 sparse；重传幂等；按结构切分（overlap 120~200，带 `docTitle/section/page`）；Embedding 与高频答案缓存；dense/sparse 并发 + LLM 流式；降级兜底（LLM 超时、向量库故障 → 退纯 BM25）；可观测指标（`retrieval_ms`、首 token 延迟、命中数）；30~50 条黄金集评测；网关关闭 buffering、调大 idle timeout。
+
+### 已确定决策
+1. 先用 **pgvector 单库跑通全链路**，Port 抽象保证后续无痛替换专用向量库。
+2. **混合检索默认开启**（dense + sparse + RRF），Reranker 作为可选增强。
+3. **SSE 手动实现**以支持 POST（长 query、权限上下文）。
+
+### 未解决任务
+助手最后询问用户的具体业务场景（**内部文档问答 / 客服知识库 / 多租户 SaaS**），用户尚未回复。场景确认后需继续细化：
+- 表结构设计（documents / chunks / tenants 字段与索引）
+- 切分策略（按标题层级 / 按页 / 按 QA 对）
+- 权限模型（租户 + 文档级 ACL 如何落到检索 SQL）
+================================================
+
+    

@@ -12,6 +12,7 @@ const checks = [
   'check-reference-links.mjs',
   'check-learning.mjs',
   'check-orbit-performance.mjs',
+  'check-orbit-worker.mjs',
   'check-page-motion.mjs',
   'check-home-initialization.mjs',
   'check-diagrams.mjs',

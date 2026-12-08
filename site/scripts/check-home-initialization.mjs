@@ -15,6 +15,7 @@ const {descriptor} = parse(source);
 const mounted = [];
 let positions;
 const sandbox = {
+  document: {activeElement: null},
   ResizeObserver: class {
     observe() {}
     disconnect() {}
@@ -81,6 +82,24 @@ assert.equal(
 );
 positions([{particle, position: {x: 140, y: 90}}]);
 assert.equal(link.style.transform, 'translate3d(130.0px,80.0px,0)');
+positions([{particle, position: {x: 140.04, y: 90.04}}]);
+assert.equal(
+  link.style.transform,
+  'translate3d(130.0px,80.0px,0)',
+  'subpixel noise must not rewrite transforms',
+);
+positions([{particle, position: {x: -1000, y: 90}}], 390, 350);
+assert.equal(
+  link.hasAttribute('data-positioned'),
+  false,
+  'offscreen labels cannot intercept input',
+);
+positions([{particle, position: {x: 140, y: 90}}], 390, 350);
+assert.equal(
+  link.hasAttribute('data-positioned'),
+  true,
+  'returning labels become reachable again',
+);
 console.log(
   'PASS: first-frame readiness, invalid coordinates and subsequent star movement',
 );

@@ -2,14 +2,15 @@
 import {ref, onMounted, onUnmounted} from 'vue';
 import {withBase} from 'vitepress';
 import {data} from '../home.data.mts';
-import {CelestialOrbit} from '../celestial-orbit.js';
+import {CelestialOrbit} from '../celestial-orbit-controller.js';
 const articles = [...data.articles].sort((a, b) => a.url.localeCompare(b.url));
 const canvas = ref<HTMLCanvasElement>();
+const staticCanvas = ref<HTMLCanvasElement>();
 const root = ref<HTMLElement>();
 let scrollFrame = 0;
 const paused = ref(false);
 const links = new Map<string, HTMLAnchorElement>();
-const transforms = new WeakMap<HTMLAnchorElement, string>();
+const transforms = new WeakMap<HTMLAnchorElement, {x: number; y: number}>();
 let scene: CelestialOrbit | undefined;
 let media: MediaQueryList;
 let heroTop = 0;
@@ -63,25 +64,44 @@ function scrollChanged() {
   if (!scrollFrame) scrollFrame = requestAnimationFrame(updateScrollZoom);
 }
 onMounted(() => {
-  scene = new CelestialOrbit(canvas.value, articles, (bodies: any[]) => {
-    for (const body of bodies) {
-      const el = links.get(body.particle.article.url);
-      if (!el) continue;
-      const {x, y} = body.position;
-      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-      if (el.dataset.caption !== body.particle.caption)
-        el.dataset.caption = body.particle.caption;
-      const transform = `translate3d(${(x - 10).toFixed(1)}px,${(y - 10).toFixed(1)}px,0)`;
-      if (transforms.get(el) !== transform) {
-        el.style.transform = transform;
-        transforms.set(el, transform);
+  scene = new CelestialOrbit(
+    canvas.value,
+    articles,
+    (bodies: any[], width = Infinity, height = Infinity) => {
+      for (const body of bodies) {
+        const el = links.get(body.particle.article.url);
+        if (!el) continue;
+        const {x, y} = body.position;
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        const outside =
+          x < -210 || x > width + 210 || y < -50 || y > height + 50;
+        // Keep keyboard focus reachable; restore position before showing again.
+        if (outside && document.activeElement !== el) {
+          if (el.hasAttribute('data-positioned')) delete el.dataset.positioned;
+          continue;
+        }
+        if (el.dataset.caption !== body.particle.caption)
+          el.dataset.caption = body.particle.caption;
+        const previous = transforms.get(el);
+        if (
+          !previous ||
+          Math.abs(previous.x - x) >= 0.1 ||
+          Math.abs(previous.y - y) >= 0.1
+        ) {
+          el.style.transform = `translate3d(${(x - 10).toFixed(1)}px,${(y - 10).toFixed(1)}px,0)`;
+          if (previous) {
+            previous.x = x;
+            previous.y = y;
+          } else transforms.set(el, {x, y});
+        }
+        // SSR links stay hidden until their first valid star position is applied.
+        if (!el.hasAttribute('data-positioned')) el.dataset.positioned = '';
+        // The caption is rigidly attached to its star. Only this shared transform moves.
+        // No per-frame layout decisions, viewport clamping or competing CSS transitions.
       }
-      // SSR links stay hidden until their first valid star position is applied.
-      if (!el.hasAttribute('data-positioned')) el.dataset.positioned = '';
-      // The caption is rigidly attached to its star. Only this shared transform moves.
-      // No per-frame layout decisions, viewport clamping or competing CSS transitions.
-    }
-  });
+    },
+    staticCanvas.value,
+  );
   paused.value = scene.paused;
   media = matchMedia('(prefers-reduced-motion: reduce)');
   media.addEventListener('change', syncMotion);
@@ -102,6 +122,9 @@ onUnmounted(() => {
 </script>
 <template>
   <div ref="root" class="celestial-network">
+    <div class="static-layer" aria-hidden="true">
+      <canvas ref="staticCanvas" />
+    </div>
     <canvas ref="canvas" aria-label="可拖动旋转的文章轨道星系" />
     <nav class="star-links" aria-label="探索星系中的文章">
       <a
@@ -139,6 +162,18 @@ canvas {
   height: 100%;
   cursor: grab;
   touch-action: pan-y;
+}
+.static-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.static-layer canvas {
+  transform-origin: 0 0;
+}
+canvas[aria-label] {
+  position: relative;
 }
 canvas:active {
   cursor: grabbing;

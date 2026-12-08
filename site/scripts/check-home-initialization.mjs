@@ -118,13 +118,15 @@ const spread = dense.map((body, index) => ({
   ...body,
   position: {x: 10 + (index % 3) * 125, y: 20 + Math.floor(index / 3) * 40},
 }));
-sandbox.selectLabels(spread, 390, 350);
+sandbox.selectLabels(spread, 391, 350);
 assert.ok(
   sandbox.readLabels().size <= 10,
   'mobile captions have a strict density budget',
 );
 const retained = [...sandbox.readLabels()];
-sandbox.selectLabels(spread, 390, 350);
+sandbox.selectLabels(dense, 391, 350);
+assert.deepEqual([...sandbox.readLabels()], retained, 'moving into a collision must not replace visible captions');
+sandbox.selectLabels(spread, 391, 350);
 assert.deepEqual(
   [...sandbox.readLabels()],
   retained,

@@ -28,7 +28,14 @@ const labelRects = Array.from({length: 25}, () => ({
   right: 0,
   bottom: 0,
 }));
+let labelLayoutKey = '';
 function chooseLabels(bodies: any[], width: number, height: number) {
+  // Lock membership for this layout: orbital motion must never swap captions.
+  // Wait for real renderer positions before selecting the initial set.
+  if (!bodies.every((body) => Number.isFinite(body.position.x) && Number.isFinite(body.position.y))) return;
+  const key = [width, height, ...bodies.map((body) => body.particle.article.url)].join('|');
+  if (key === labelLayoutKey) return;
+
   nextLabels.clear();
   const mobile = width < 768;
   const limit = mobile ? 10 : 24;
@@ -99,6 +106,7 @@ function chooseLabels(bodies: any[], width: number, height: number) {
       nextLabels.add(article.url);
     }
   }
+  if (nextLabels.size) labelLayoutKey = key;
   const previous = visibleLabels;
   visibleLabels = nextLabels;
   nextLabels = previous;

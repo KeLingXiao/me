@@ -10,6 +10,7 @@ const checks = [
   'check-development-sync.mjs',
   'check-sync.mjs',
   'check-reference-links.mjs',
+  'check-code-file-tabs.mjs',
   'check-learning.mjs',
   'check-orbit-performance.mjs',
   'check-orbit-worker.mjs',

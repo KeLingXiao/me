@@ -3,6 +3,7 @@ import {sidebar, topicNavigation} from './sidebar';
 import {highlightText} from './markdown-highlight';
 import {markdownFileReference} from './markdown-file-reference';
 import {mermaidDiagrams} from './markdown-mermaid';
+import {codeFileTabs} from './code-file-tabs';
 import {watchRepository} from './watch-repository';
 import {fileURLToPath} from 'node:url';
 
@@ -87,6 +88,7 @@ export default defineConfig({
         }
         return renderFence(tokens, index, options, env, renderer);
       };
+      codeFileTabs(md);
       const renderLink =
         md.renderer.rules.link_open ||
         ((tokens, index, options, _env, renderer) =>

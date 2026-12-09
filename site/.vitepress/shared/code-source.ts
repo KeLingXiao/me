@@ -4,4 +4,5 @@ export interface CodeSource {
   name: string;
   language: string;
   source: string;
+  dependencies?: CodeSource[];
 }

@@ -1,5 +1,6 @@
 import DefaultTheme from 'vitepress/theme';
 import Layout from './Layout.vue';
+import CodeFileTabs from './components/CodeFileTabs.vue';
 import {defineAsyncComponent} from 'vue';
 import './style.css';
 import './learning.css';
@@ -8,6 +9,7 @@ export default {
   extends: DefaultTheme,
   Layout,
   enhanceApp({app}) {
+    app.component('CodeFileTabs', CodeFileTabs);
     app.component(
       'AnimatedMedia',
       defineAsyncComponent(() => import('./components/AnimatedMedia.vue')),

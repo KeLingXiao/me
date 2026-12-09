@@ -8,6 +8,18 @@ const route = useRoute();
 const {site} = useData();
 const opened = ref(false);
 const entry = ref<CodeSource>();
+const activeFile = ref(0);
+const codeFiles = computed(() =>
+  entry.value ? [entry.value, ...(entry.value.dependencies || [])] : [],
+);
+const currentFile = computed(() => codeFiles.value[activeFile.value]);
+const fileDrafts = new Map<string, string>();
+function selectFile(index: number) {
+  if (currentFile.value) fileDrafts.set(currentFile.value.path, draft.value);
+  activeFile.value = index;
+  const file = currentFile.value;
+  draft.value = file ? (fileDrafts.get(file.path) ?? file.source) : '';
+}
 const draft = ref('');
 const lineCount = computed(() => draft.value.split('\n').length);
 const loading = ref(false);
@@ -159,6 +171,8 @@ async function open(url: URL, link?: HTMLAnchorElement, updateUrl = true) {
     if (request !== serial) return;
     if (!code) throw new Error('未找到这份源码，请检查文章中的代码路径。');
     entry.value = code;
+    activeFile.value = 0;
+    fileDrafts.clear();
     draft.value = code.source;
     loading.value = false;
     await nextTick();
@@ -217,7 +231,7 @@ async function copy() {
   }
 }
 function reset() {
-  draft.value = entry.value?.source || '';
+  draft.value = currentFile.value?.source || '';
   copied.value = '复制代码';
 }
 function key(event: KeyboardEvent) {
@@ -316,7 +330,9 @@ onUnmounted(() => {
       </button>
     </header>
     <div v-if="entry" class="code-reader-toolbar">
-      <span class="reference-path" :title="entry.path">{{ entry.path }}</span>
+      <span class="reference-path" :title="currentFile?.path">{{
+        currentFile?.path
+      }}</span>
       <nav class="code-reader-actions" aria-label="代码工具">
         <button class="reference-button" @click="reset">恢复源码</button
         ><button class="reference-button" @click="copy">{{ copied }}</button>
@@ -332,14 +348,25 @@ onUnmounted(() => {
       </button>
     </div>
     <div v-else-if="entry" class="code-reader-body">
+      <nav class="code-file-selectors" aria-label="源码文件">
+        <button
+          v-for="(file, index) in codeFiles"
+          :key="file.path"
+          :aria-pressed="activeFile === index"
+          :title="file.path"
+          @click="selectFile(index)"
+        >
+          {{ file.name }}
+        </button>
+      </nav>
       <HighlightedEditor
-        :key="entry.path"
+        :key="currentFile?.path"
         v-model="draft"
-        :language="entry.language"
+        :language="currentFile?.language"
       />
     </div>
     <footer v-if="entry" class="code-reader-status">
-      <span>{{ entry.language }} · {{ lineCount }} 行</span
+      <span>{{ currentFile?.language }} · {{ lineCount }} 行</span
       ><span>Tab 缩进 · 修改不会写回仓库</span>
     </footer>
   </aside>
@@ -501,6 +528,10 @@ onUnmounted(() => {
   border: 0;
   border-radius: 0;
   overflow: hidden;
+}
+.code-reader-body > .code-file-selectors {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--vp-c-divider);
 }
 .code-reader-body > small {
   flex-shrink: 0;

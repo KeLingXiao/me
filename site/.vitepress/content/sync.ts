@@ -55,6 +55,8 @@ export function syncRepository(root: string) {
     const result = references.resolve(...args);
     const key = args[1].split(path.sep).join('/');
     const code = references.entries[key];
+    for (const file of code?.dependencies || [])
+      dependency(path.join(root, file.path));
     if (code) contexts.forEach((context) => (context.codes[key] = code));
     return result;
   };

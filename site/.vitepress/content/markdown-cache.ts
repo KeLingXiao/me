@@ -32,6 +32,9 @@ export function createMarkdownCache(
       if (
         !entry ||
         entry.signature !== fileSignature(source) ||
+        Object.values(entry.codes).some(
+          (code) => !Array.isArray(code.dependencies),
+        ) ||
         !Object.entries(entry.dependencies).every(
           ([file, signature]) => signature === fileSignature(file),
         ) ||

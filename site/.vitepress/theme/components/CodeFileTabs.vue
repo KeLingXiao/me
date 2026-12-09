@@ -39,7 +39,7 @@ function keyboard(event: KeyboardEvent, index: number) {
           @click="active = index"
           @keydown="keyboard($event, index)"
         >
-          {{ label }}
+          {{ label.split(/[\\/]/).pop() }}
         </button>
       </div>
       <span v-if="labels.length > 1" class="code-file-language">{{

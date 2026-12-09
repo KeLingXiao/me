@@ -356,7 +356,7 @@ onUnmounted(() => {
           :title="file.path"
           @click="selectFile(index)"
         >
-          {{ file.name }}
+          {{ file.name.split(/[\\/]/).pop() }}
         </button>
       </nav>
       <HighlightedEditor

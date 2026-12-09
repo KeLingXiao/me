@@ -1,114 +1,8 @@
-import fs from 'node:fs';
 import path from 'node:path';
-import ts from 'typescript';
 import {fileURLToPath} from 'node:url';
+import {importedFiles, resolveSourceFile} from './content/source-files.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const extensions = [
-  '.ts',
-  '.tsx',
-  '.mts',
-  '.js',
-  '.jsx',
-  '.mjs',
-  '.cjs',
-  '.json',
-  '.vue',
-  '.css',
-];
-export function importedFiles(
-  source: string,
-  owner: string,
-  repository = root,
-) {
-  const files: {
-    name: string;
-    language: string;
-    source: string;
-    path: string;
-  }[] = [];
-  const seen = new Set<string>();
-  const inside = (file: string) => {
-    const relative = path.relative(repository, file);
-    return (
-      !path.isAbsolute(relative) &&
-      !relative.startsWith('..') &&
-      !relative
-        .split(path.sep)
-        .some((part) => part.startsWith('.') || part === 'node_modules')
-    );
-  };
-  const visit = (code: string, from: string) => {
-    const ast = ts.createSourceFile(from, code, ts.ScriptTarget.Latest, true);
-    const add = (specifier: string) => {
-      if (!specifier.startsWith('./') && !specifier.startsWith('../')) return;
-      const base = path.resolve(path.dirname(from), specifier);
-      const candidates = [
-        base,
-        ...extensions.map((ext) => base + ext),
-        ...extensions.map((ext) => path.join(base, 'index' + ext)),
-      ];
-      if (/\.[cm]?js$/.test(base))
-        candidates.push(base.replace(/\.[cm]?js$/, '.ts'));
-      const target = candidates.find(
-        (file) =>
-          inside(file) &&
-          extensions.includes(path.extname(file)) &&
-          fs.existsSync(file) &&
-          fs.statSync(file).isFile(),
-      );
-      if (!target) return;
-      const real = fs.realpathSync(target);
-      if (!inside(real) || seen.has(real)) return;
-      seen.add(real);
-      const content = fs.readFileSync(real, 'utf8');
-      const extension = path.extname(real).slice(1);
-      files.push({
-        name: path
-          .relative(path.dirname(owner), target)
-          .split(path.sep)
-          .join('/'),
-        language:
-          (
-            {
-              tsx: 'tsx',
-              ts: 'ts',
-              mts: 'ts',
-              js: 'js',
-              jsx: 'jsx',
-              mjs: 'js',
-              cjs: 'js',
-            } as Record<string, string>
-          )[extension] || extension,
-        source: content,
-        path: real,
-      });
-      visit(content, real);
-    };
-    const walk = (node: ts.Node) => {
-      if (
-        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-        node.moduleSpecifier &&
-        ts.isStringLiteral(node.moduleSpecifier)
-      )
-        add(node.moduleSpecifier.text);
-      if (
-        ts.isCallExpression(node) &&
-        (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-          (ts.isIdentifier(node.expression) &&
-            node.expression.text === 'require')) &&
-        node.arguments[0] &&
-        ts.isStringLiteral(node.arguments[0])
-      )
-        add(node.arguments[0].text);
-      ts.forEachChild(node, walk);
-    };
-    walk(ast);
-  };
-  if (fs.existsSync(owner)) seen.add(fs.realpathSync(owner));
-  visit(source, owner);
-  return files;
-}
 
 export function codeFileTabs(md: any, repository = root) {
   const fence = md.renderer.rules.fence;
@@ -128,29 +22,13 @@ export function codeFileTabs(md: any, repository = root) {
     // Repository articles also embed sources as ![](./code/example.ts) fences.
     const reference = token.content.trim().match(/^!\[\]\(([^\r\n)]+)\);?$/);
     if (owner && reference && !/^(?:[a-z]+:|\/)/i.test(reference[1])) {
-      const target = path.resolve(path.dirname(owner), reference[1]);
-      const relative = path.relative(repository, target);
-      if (
-        !path.isAbsolute(relative) &&
-        !relative.startsWith('..') &&
-        !relative
-          .split(path.sep)
-          .some((part) => part.startsWith('.') || part === 'node_modules') &&
-        extensions.includes(path.extname(target)) &&
-        fs.existsSync(target)
-      ) {
-        const real = fs.realpathSync(target);
-        const realRelative = path.relative(repository, real);
-        if (
-          !path.isAbsolute(realRelative) &&
-          !realRelative.startsWith('..') &&
-          !realRelative
-            .split(path.sep)
-            .some((part) => part.startsWith('.') || part === 'node_modules')
-        ) {
-          token.src = [real, ''];
-          owner = real;
-        }
+      const target = resolveSourceFile(
+        path.resolve(path.dirname(owner), reference[1]),
+        repository,
+      );
+      if (target) {
+        token.src = [target, ''];
+        owner = target;
       }
     }
     const html = fence(tokens, index, options, env, renderer);

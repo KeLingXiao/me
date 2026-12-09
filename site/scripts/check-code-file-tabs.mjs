@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {createMarkdownRenderer} from 'vitepress';
-import {codeFileTabs, importedFiles} from '../.vitepress/code-file-tabs.ts';
+import {codeFileTabs} from '../.vitepress/code-file-tabs.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'code-tabs-'));
 try {
@@ -22,14 +22,6 @@ try {
     'import "./main";\nexport const value = 42;\n',
   );
   fs.writeFileSync(path.join(root, 'fake.ts'), 'not a dependency');
-  const files = importedFiles(fs.readFileSync(main, 'utf8'), main, root);
-  assert.deepEqual(
-    files.map((file) => file.name),
-    ['utils/index.ts', 'value.ts'],
-  );
-  assert.ok(files[1].source.includes('42'));
-  assert.equal(importedFiles('import "../outside";', main, root).length, 0);
-
   const md = await createMarkdownRenderer(root, {
     lineNumbers: true,
     config: (md) => codeFileTabs(md, root),
@@ -66,15 +58,9 @@ try {
   );
   assert.ok(importedGroup.includes('class="vp-block active"'), importedGroup);
   assert.ok(importedGroup.includes('utils/index.ts'));
-  fs.writeFileSync(path.join(root, 'value.ts'), 'export const value = 99;');
-  assert.ok(
-    importedFiles(fs.readFileSync(main, 'utf8'), main, root)[1].source.includes(
-      '99',
-    ),
-  );
 } finally {
   fs.rmSync(root, {recursive: true, force: true});
 }
 console.log(
-  'PASS: top code tabs, highlighting/line numbers, recursive local imports, cycles, extension/index resolution and source changes',
+  'PASS: top code tabs, highlighting/line numbers, source references and native language group integration',
 );

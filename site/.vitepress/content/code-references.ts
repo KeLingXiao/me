@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {isCodePath, url} from './paths.ts';
 import type {CodeSource} from '../shared/code-source.ts';
-import {importedFiles} from '../code-file-tabs.ts';
+import {importedFiles} from './source-files.ts';
 // Each synchronization owns a fresh index; importing this module has no IO effects.
 export function createCodeReferences(root: string) {
   const codeReferences: Record<string, CodeSource> = {};

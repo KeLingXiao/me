@@ -52,9 +52,9 @@ jobs:
           path: |
             site/.vitepress/cache/image-manifest.json
             site/public/optimized-images
-          key: images-v4-${{ runner.os }}-${{ hashFiles('site/scripts/lib/image-pipeline.mjs', 'site/pnpm-lock.yaml') }}-${{ github.sha }}
+          key: images-v4-${{ runner.os }}-${{ hashFiles('site/.vitepress/content/media/image-pipeline.mjs', 'site/pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: |
-            images-v4-${{ runner.os }}-${{ hashFiles('site/scripts/lib/image-pipeline.mjs', 'site/pnpm-lock.yaml') }}-
+            images-v4-${{ runner.os }}-${{ hashFiles('site/.vitepress/content/media/image-pipeline.mjs', 'site/pnpm-lock.yaml') }}-
 
       - name: Ensure animation encoder
         run: |

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import {computed, ref, onMounted} from 'vue';
 import {withBase} from 'vitepress';
-import {topics} from '../../topics';
+import {topics} from '../../shared/topics';
 import {data} from '../page-previews.data.mts';
-import {loadLearning, useLearning} from '../learning';
+import {loadLearning, useLearning} from '../features/reader/learning';
 import ArticleList from './ArticleList.vue';
 const props = defineProps<{topic: string}>();
 const current = computed(() => topics.find((t) => t.id === props.topic)!);

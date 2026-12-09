@@ -2,7 +2,7 @@ import {createContentLoader} from 'vitepress';
 import {fileURLToPath} from 'node:url';
 import {cachedGitLog} from '../content/git-history.ts';
 import {cachedBuild} from '../content/build-cache.ts';
-import {topicFor} from '../topics';
+import {topicFor} from '../shared/topics';
 
 export interface Preview {
   url: string;

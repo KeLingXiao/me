@@ -1,6 +1,6 @@
 import {createContentLoader} from 'vitepress';
-import {normalizePage} from './links';
-import {topicFor} from '../topics';
+import {normalizePage} from '../shared/links';
+import {topicFor} from '../shared/topics';
 import {roadmaps} from './roadmaps';
 export default createContentLoader('notes/**/*.md', {
   includeSrc: true,

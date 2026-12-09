@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import type {CodeSource} from './links';
+import type {CodeSource} from '../shared/links';
 import {publishPayload} from '../content/payloads.ts';
 
 export type CodeMetadata = Omit<CodeSource, 'source'> & {

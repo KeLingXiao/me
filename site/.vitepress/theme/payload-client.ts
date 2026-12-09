@@ -1,5 +1,5 @@
 import {withBase} from 'vitepress';
-import {normalizePage} from './links';
+import {normalizePage} from '../shared/links';
 import type {Preview} from './page-previews.data.mts';
 import type {CodeSource} from '../shared/code-source';
 const cache = new Map<string, Promise<unknown>>();

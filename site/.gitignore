@@ -1,8 +1,8 @@
 node_modules/
 .vitepress/cache/
 .vitepress/dist/
-notes/
-code/
+/notes/
+/code/
 .vitepress/generated/
 
 public/optimized-images/

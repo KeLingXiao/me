@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import DefaultTheme from 'vitepress/theme';
-import ArticleSearch from './components/ArticleSearch.vue';
-import LinkPreview from './components/LinkPreview.vue';
-import CodeReference from './components/CodeReference.vue';
+import {copyText} from './clipboard';
+import {useReadingProgress} from './features/reader/use-reading-progress';
+import {useReaderPreferences} from './features/reader/use-reader-preferences';
+import ArticleSearch from './features/reader/ArticleSearch.vue';
+import LinkPreview from './features/reader/LinkPreview.vue';
+import CodeReference from './features/code/CodeReference.vue';
 import {useData, useRoute, withBase} from 'vitepress';
 import {
   computed,
@@ -14,14 +17,14 @@ import {
   defineAsyncComponent,
 } from 'vue';
 import {data as articles} from './article-meta.data.mts';
-import {topicFor, topicUrl} from '../topics';
-import {articlePath, loadLearning, useLearning} from './learning';
-import SidebarEnhancements from './components/SidebarEnhancements.vue';
-import CodeBlockTools from './components/CodeBlockTools.vue';
-import {useAppearanceTransition} from './appearance';
-import {createPageMotion} from './page-motion';
+import {topicFor, topicUrl} from '../shared/topics';
+import {articlePath, useLearning} from './features/reader/learning';
+import SidebarEnhancements from './features/reader/SidebarEnhancements.vue';
+import CodeBlockTools from './features/code/CodeBlockTools.vue';
+import {useAppearanceTransition} from './features/reader/appearance';
+import {createPageMotion} from './features/reader/page-motion';
 const ArticleRelations = defineAsyncComponent(
-  () => import('./components/ArticleRelations.vue'),
+  () => import('./features/reader/ArticleRelations.vue'),
 );
 
 const {page, isDark} = useData();
@@ -44,13 +47,13 @@ watch(
   },
   {flush: 'post'},
 );
-const size = ref(16);
+const {size, setSize: updateSize} = useReaderPreferences();
 const focus = ref(false);
 const sidebarCollapsed = ref(false);
-const progress = ref(0);
+
 const learning = useLearning();
 const bookmarks = computed(() => learning.state.value.bookmarks);
-const storageKey = 'interview-reader-v1';
+
 const article = computed(() =>
   articles.find(
     (a) => a.topic && articlePath(a.url) === articlePath(route.path),
@@ -61,146 +64,22 @@ const saved = computed(() => learning.bookmarked(route.path));
 const mastered = computed(() => learning.entry(route.path)?.status === 'done');
 const shareMessage = ref('');
 const minutes = computed(() => article.value?.minutes || 1);
-const resume = ref(0);
-let activePath = '';
-let positionTimer: ReturnType<typeof setTimeout> | undefined;
+const {progress, resume, continueReading, startReading, measureReading} =
+  useReadingProgress(article);
 let ready = false;
-let lastPosition = 0;
-let lastHeading = '';
-let scrollFrame = 0;
-let headingPositions: {top: number; title: string}[] = [];
-let contentBottom = 0;
-let contentObserver: ResizeObserver | undefined;
-function measureReading() {
-  const content = document.querySelector<HTMLElement>(
-    '.VPDoc .content-container',
-  );
-  contentBottom = content
-    ? content.getBoundingClientRect().bottom + window.scrollY
-    : 0;
-  headingPositions = [
-    ...document.querySelectorAll<HTMLElement>(
-      '.VPDoc .vp-doc h2,.VPDoc .vp-doc h3',
-    ),
-  ].map((h) => ({
-    top: h.getBoundingClientRect().top + window.scrollY,
-    title: h.textContent?.replace(/\s*#$/, '').trim() || '',
-  }));
-  updateProgress();
-}
-function scheduleScroll() {
-  if (!scrollFrame)
-    scrollFrame = requestAnimationFrame(() => {
-      scrollFrame = 0;
-      onScroll();
-    });
-}
-
-function savePosition() {
-  if (!activePath || resume.value) return;
-  learning.update(activePath, progress.value, lastPosition, lastHeading);
-}
-function onScroll() {
-  if (!activePath) return;
-  updateProgress();
-  lastPosition = window.scrollY;
-  let low = 0,
-    high = headingPositions.length;
-  while (low < high) {
-    const middle = (low + high) >>> 1;
-    if (headingPositions[middle].top < window.scrollY + 160) low = middle + 1;
-    else high = middle;
-  }
-  lastHeading = headingPositions[low - 1]?.title || '';
-  clearTimeout(positionTimer);
-  positionTimer = setTimeout(savePosition, 250);
-}
-function continueReading() {
-  const position = resume.value;
-  resume.value = 0;
-  window.scrollTo({top: position, behavior: 'instant'});
-}
-function startReading() {
-  resume.value = 0;
-  window.scrollTo({top: 0, behavior: 'instant'});
-  savePosition();
-}
-
-function persist() {
-  try {
-    localStorage.setItem(
-      storageKey,
-      JSON.stringify({size: size.value, bookmarks: bookmarks.value}),
-    );
-  } catch {
-    /* Reading remains available when storage is disabled. */
-  }
-}
-function updateProgress() {
-  if (!activePath) {
-    contentObserver?.disconnect();
-    headingPositions = [];
-    progress.value = 0;
-    return;
-  }
-  const total = contentBottom - window.innerHeight;
-  progress.value =
-    total <= 0
-      ? 100
-      : Math.min(100, Math.max(0, Math.round((window.scrollY / total) * 100)));
-}
-async function trackPage() {
-  await nextTick();
-  if (!ready || page.value.isNotFound) return;
-  activePath = article.value ? route.path : '';
-  resume.value = 0;
-  shareMessage.value = '';
-  focus.value = false;
-  sidebarCollapsed.value = false;
-  lastPosition = 0;
-  lastHeading = '';
-  if (!activePath) {
-    contentObserver?.disconnect();
-    headingPositions = [];
-    progress.value = 0;
-    return;
-  }
-  learning.visit(activePath, article.value!.title);
-  try {
-    const position =
-      learning.entry(activePath)?.position ??
-      Number(localStorage.getItem('reader-position:' + activePath));
-    if (Number.isFinite(position) && position > 200 && !window.location.hash)
-      resume.value = position;
-  } catch {}
-  persist();
-  contentObserver?.disconnect();
-  measureReading();
-  const content = document.querySelector('.VPDoc .content-container');
-  if (content) {
-    contentObserver = new ResizeObserver(measureReading);
-    contentObserver.observe(content);
-  }
-}
 function toggleBookmark() {
   learning.toggleBookmark(route.path, article.value?.title || page.value.title);
-  persist();
 }
 async function share() {
-  try {
-    await navigator.clipboard.writeText(location.href);
-    shareMessage.value = '链接已复制';
-  } catch {
-    shareMessage.value = '请复制浏览器地址栏中的链接';
-  }
+  shareMessage.value = (await copyText(location.href))
+    ? '链接已复制'
+    : '请复制浏览器地址栏中的链接';
 }
 function toggleSidebar() {
   sidebarCollapsed.value = !sidebarCollapsed.value;
-  persist();
 }
 function setSize(delta: number) {
-  size.value = Math.min(22, Math.max(14, size.value + delta));
-  persist();
+  updateSize(delta);
   nextTick(measureReading);
 }
 function top() {
@@ -217,42 +96,21 @@ function escape(event: KeyboardEvent) {
 onMounted(() => {
   motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   motionPreference.addEventListener('change', updateMotionPreference);
-  loadLearning();
-  try {
-    const stored = JSON.parse(localStorage.getItem(storageKey) || '{}');
-    if (Number.isFinite(stored.size))
-      size.value = Math.max(14, Math.min(22, stored.size));
-    // Keep the original expanded navigation on page entry. Collapsing is temporary.
-    sidebarCollapsed.value = false;
-  } catch {
-    /* Ignore invalid or unavailable local storage. */
-  }
-  window.addEventListener('pagehide', savePosition);
   ready = true;
-  trackPage();
-  window.addEventListener('scroll', scheduleScroll, {passive: true});
-  window.addEventListener('resize', measureReading);
   window.addEventListener('keydown', escape);
 });
 watch(
   () => route.path,
   () => {
-    clearTimeout(positionTimer);
-    savePosition();
-    trackPage();
+    shareMessage.value = '';
+    focus.value = false;
+    sidebarCollapsed.value = false;
   },
   {flush: 'pre'},
 );
 onUnmounted(() => {
-  cancelAnimationFrame(scrollFrame);
-  contentObserver?.disconnect();
   pageMotion.stop();
   motionPreference?.removeEventListener('change', updateMotionPreference);
-  clearTimeout(positionTimer);
-  savePosition();
-  window.removeEventListener('pagehide', savePosition);
-  window.removeEventListener('scroll', scheduleScroll);
-  window.removeEventListener('resize', measureReading);
   window.removeEventListener('keydown', escape);
 });
 </script>

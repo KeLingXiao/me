@@ -1,9 +1,9 @@
 import DefaultTheme from 'vitepress/theme';
 import Layout from './Layout.vue';
-import CodeFileTabs from './components/CodeFileTabs.vue';
+import CodeFileTabs from './features/code/CodeFileTabs.vue';
 import {defineAsyncComponent} from 'vue';
-import './style.css';
-import './learning.css';
+import './styles/style.css';
+import './styles/learning.css';
 
 export default {
   extends: DefaultTheme,
@@ -16,19 +16,21 @@ export default {
     );
     app.component(
       'MermaidDiagram',
-      defineAsyncComponent(() => import('./components/MermaidDiagram.vue')),
+      defineAsyncComponent(
+        () => import('./features/diagrams/MermaidDiagram.vue'),
+      ),
     );
     app.component(
       'CodeRunner',
-      defineAsyncComponent(() => import('./components/CodeRunner.vue')),
+      defineAsyncComponent(() => import('./features/code/CodeRunner.vue')),
     );
     app.component(
       'KnowledgeGraph',
-      defineAsyncComponent(() => import('./components/KnowledgeGraph.vue')),
+      defineAsyncComponent(() => import('./features/graph/KnowledgeGraph.vue')),
     );
     app.component(
       'LearningHome',
-      defineAsyncComponent(() => import('./components/LearningHome.vue')),
+      defineAsyncComponent(() => import('./features/reader/LearningHome.vue')),
     );
     app.component(
       'TopicOverview',

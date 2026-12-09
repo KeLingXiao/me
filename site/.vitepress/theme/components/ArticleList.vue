@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {withBase} from 'vitepress';
 import type {Preview} from '../page-previews.data.mts';
-import {useLearning} from '../learning';
+import {useLearning} from '../features/reader/learning';
 defineProps<{articles: Preview[]}>();
 const {entry} = useLearning();
 const updateFormatter = new Intl.DateTimeFormat('sv-SE', {

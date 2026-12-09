@@ -1,11 +1,16 @@
 import {defineConfig} from 'vitepress';
-import {sidebar, topicNavigation} from './sidebar';
-import {highlightText} from './markdown-highlight';
-import {markdownFileReference} from './markdown-file-reference';
-import {mermaidDiagrams} from './markdown-mermaid';
-import {codeFileTabs} from './code-file-tabs';
-import {watchRepository} from './watch-repository';
+import {createNavigation} from './sidebar';
+import {syncRepository} from './content/sync';
+import {highlightText} from './plugins/markdown-highlight';
+import {markdownFileReference} from './plugins/markdown-file-reference';
+import {mermaidDiagrams} from './plugins/markdown-mermaid';
+import {codeFileTabs} from './plugins/code-file-tabs';
+import {watchRepository} from './plugins/watch-repository';
 import {fileURLToPath} from 'node:url';
+
+const {sidebar, topicNavigation} = createNavigation(
+  syncRepository(fileURLToPath(new URL('../../', import.meta.url))),
+);
 
 export default defineConfig({
   lang: 'zh-CN',
@@ -30,7 +35,7 @@ export default defineConfig({
           find: /^.*\/VPDocOutlineItem\.vue$/,
           replacement: fileURLToPath(
             new URL(
-              './theme/components/ArticleOutlineItem.vue',
+              './theme/features/reader/ArticleOutlineItem.vue',
               import.meta.url,
             ),
           ),

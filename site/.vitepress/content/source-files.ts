@@ -1,19 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
+import {toPosixPath} from '../shared/file-path.ts';
+import {sourceExtensions as extensions} from './file-types.ts';
 
-const extensions = [
-  '.ts',
-  '.tsx',
-  '.mts',
-  '.js',
-  '.jsx',
-  '.mjs',
-  '.cjs',
-  '.json',
-  '.vue',
-  '.css',
-];
 const languages: Record<string, string> = {mts: 'ts', mjs: 'js', cjs: 'js'};
 
 function allowedPath(file: string, repository: string) {
@@ -106,10 +96,7 @@ export function importedFiles(
       const content = fs.readFileSync(file, 'utf8');
       const extension = path.extname(file).slice(1);
       files.push({
-        name: path
-          .relative(path.dirname(owner), resolved.target)
-          .split(path.sep)
-          .join('/'),
+        name: toPosixPath(path.relative(path.dirname(owner), resolved.target)),
         language: languages[extension] || extension,
         source: content,
         path: file,

@@ -14,6 +14,7 @@ import {
 } from './markdown-cache.ts';
 import {fileURLToPath} from 'node:url';
 import {hiddenMenuDirectories} from './sidebar-groups.ts';
+import {assetPattern as asset} from './file-types.ts';
 const excluded = new Set([
   '.github',
   '.pnpm-store',
@@ -24,9 +25,6 @@ const excluded = new Set([
   'node_modules',
   'TASK.md',
 ]);
-
-const asset =
-  /\.(?:md|markdown|png|jpe?g|gif|svg|webp|avif|ico|pdf|mp4|webm|mp3|wav)$/i;
 
 const cleanTitle = (name: string) => name.replace(/^\d+[.、_\s-]*/, '');
 // Scans source content, builds navigation and coordinates the output services.
@@ -106,6 +104,9 @@ export function syncRepository(root: string) {
       'images.ts',
       'paths.ts',
       'code-references.ts',
+      'source-files.ts',
+      'file-types.ts',
+      '../shared/file-path.ts',
     ])
       dependency(fileURLToPath(new URL(name, import.meta.url)));
     record.content = prepareMarkdown(fs.readFileSync(source, 'utf8'), source);

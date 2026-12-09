@@ -3,6 +3,9 @@ import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 
 const checks = [
+  'check-feature-state.mjs',
+  'check-reading.mjs',
+  'check-orbit-interactions.mjs',
   'check-runner.mjs',
   'check-generated-files.mjs',
   'check-performance.mjs',
@@ -25,7 +28,10 @@ for (const check of checks) {
   console.log(`\n[check] ${check}`);
   const result = spawnSync(
     process.execPath,
-    ['--experimental-strip-types', path.join(import.meta.dirname, check)],
+    [
+      '--experimental-strip-types',
+      path.join(import.meta.dirname, '../tests', check),
+    ],
     {stdio: 'inherit', cwd: path.resolve(import.meta.dirname, '..')},
   );
   if (result.error) console.error(result.error.message);

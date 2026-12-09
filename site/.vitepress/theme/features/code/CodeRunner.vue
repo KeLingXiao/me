@@ -5,7 +5,11 @@ import HighlightedEditor from './HighlightedEditor.vue';
 import {copyText} from '../../clipboard';
 import {createSandboxWorker} from './sandbox';
 import {compileTypeScript} from './worker-tasks';
-type Language = 'javascript' | 'typescript' | 'python';
+import {
+  createExecutor,
+  type ExecutionState,
+  type ExecutionLanguage as Language,
+} from './execution';
 const props = withDefaults(
   defineProps<{
     code?: string;
@@ -35,15 +39,37 @@ const code = computed({
 });
 const input = ref(props.input);
 const output = ref<string[]>([]);
-const status = ref('就绪');
-const running = ref(false);
+const execution = ref<ExecutionState>({phase: 'idle'});
+const running = computed(() =>
+  ['preparing', 'running'].includes(execution.value.phase),
+);
+const status = computed(() => {
+  const {phase, stage} = execution.value;
+  if (phase === 'preparing')
+    return language.value === 'typescript' ? '加载编译器…' : '准备隔离环境…';
+  if (phase === 'timed-out')
+    return stage === 'preparation' ? '加载失败' : '已超时';
+  return {
+    idle: '就绪',
+    running: '运行中',
+    completed: '已完成',
+    failed: '执行失败',
+    cancelled: '已停止',
+  }[phase];
+});
+const executor = createExecutor({
+  createRuntime: createSandboxWorker,
+  compile: compileTypeScript,
+  onState: (state) => {
+    execution.value = state;
+  },
+  onOutput: (message) => output.value.push(message),
+});
 const testing = ref(false);
 const results = ref<
   {name: string; passed: boolean; actual: string; expected: string}[]
 >([]);
 const copyStatus = ref('复制代码');
-let settle: ((value: string[] | null) => void) | undefined;
-let logs: string[] = [];
 let cancelled = false;
 const route = useRoute();
 const draftNotice = ref('');
@@ -103,11 +129,8 @@ async function testAll() {
     for (const example of props.cases || []) {
       if (cancelled) break;
       input.value = example.input;
-      const actual = await new Promise<string[] | null>((resolve) => {
-        run();
-        if (!running.value) resolve(null);
-        else settle = resolve;
-      });
+      const result = await run();
+      const actual = result.phase === 'completed' ? result.logs : null;
       if (cancelled) break;
       const value = actual ? actual.join('\n').trim() : '执行失败或超时';
       results.value.push({
@@ -122,22 +145,9 @@ async function testAll() {
     testing.value = false;
   }
 }
-let worker: ReturnType<typeof createSandboxWorker> | undefined;
-let timer: ReturnType<typeof setTimeout> | undefined;
-let compileRequest: AbortController | undefined;
-function cleanup() {
-  compileRequest?.abort();
-  worker?.terminate();
-  worker = undefined;
-  clearTimeout(timer);
-  running.value = false;
-  settle?.(null);
-  settle = undefined;
-}
 function stop() {
   cancelled = true;
-  cleanup();
-  status.value = '已停止';
+  executor.cancel();
   output.value.push('已停止运行');
 }
 function reset() {
@@ -146,85 +156,25 @@ function reset() {
   undoTimer = setTimeout(() => {
     undo.value = undefined;
   }, 10000);
-  cleanup();
+  executor.cancel();
   code.value = props.sources?.[language.value] ?? props.code;
   input.value = props.input;
   output.value = [];
-  status.value = '就绪';
+  execution.value = {phase: 'idle'};
 }
-function executionTimer() {
-  clearTimeout(timer);
-  timer = setTimeout(() => {
-    cleanup();
-    status.value = '已超时';
-    output.value.push('执行超过 3 秒，已终止。');
-  }, 3000);
-}
-async function run() {
-  cleanup();
+function run() {
   output.value = [];
-  logs = [];
-  try {
-    JSON.parse(input.value);
-    if (language.value === 'python')
-      throw new Error('Python 暂仅支持编辑，隔离执行尚未开放。');
-    const current = createSandboxWorker();
-    worker = current;
-    running.value = true;
-    status.value =
-      language.value === 'typescript' ? '加载编译器…' : '准备隔离环境…';
-    current.onmessage = ({data}) => {
-      if (worker !== current) return;
-      if (data.type === 'ready') {
-        status.value = '运行中';
-        executionTimer();
-        return;
-      }
-      output.value.push(String(data.text));
-      if (data.type === 'log') logs.push(String(data.text));
-      if (data.type === 'done') {
-        settle?.([...logs]);
-        settle = undefined;
-      }
-      if (data.type === 'done' || data.type === 'error') {
-        status.value = data.type === 'done' ? '已完成' : '执行失败';
-        cleanup();
-      }
-    };
-    current.onerror = (event) => {
-      if (worker !== current) return;
-      output.value.push(`运行错误：${event.message}`);
-      status.value = '执行失败';
-      cleanup();
-    };
-    // Preparing the sandbox/compiler is separate from the execution budget.
-    // The sandbox emits ready only when it submits code to its worker.
-    timer = setTimeout(() => {
-      cleanup();
-      status.value = '加载失败';
-      output.value.push('运行环境准备超过 30 秒，请稍后重试。');
-    }, 30000);
-    let executable = code.value;
-    if (language.value === 'typescript') {
-      compileRequest = new AbortController();
-      executable = await compileTypeScript(executable, compileRequest.signal);
-      if (worker !== current) return;
-    }
-    current.postMessage({code: executable, input: input.value});
-  } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') return;
-    cleanup();
-    output.value.push(
-      `无法运行：${error instanceof Error ? error.message : String(error)}`,
-    );
-    status.value = '执行失败';
-  }
+  return executor.execute({
+    code: code.value,
+    input: input.value,
+    language: language.value,
+  });
 }
 watch(language, () => {
-  cleanup();
+  executor.cancel();
   output.value = [];
   results.value = [];
-  status.value = '就绪';
+  execution.value = {phase: 'idle'};
 });
 watch(code, () => {
   results.value = [];
@@ -234,7 +184,7 @@ onUnmounted(() => {
   clearTimeout(undoTimer);
   saveDraft();
   cancelled = true;
-  cleanup();
+  executor.cancel();
 });
 defineExpose({getCode: () => code.value, reset});
 </script>

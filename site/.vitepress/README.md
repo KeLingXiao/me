@@ -10,6 +10,7 @@
 - `theme/Layout.vue`：页面组合与阅读工具事件连接。
 - `theme/features/reader/`：阅读、预览、学习记录；阅读跟踪和偏好分别由 composable 管理。
 - `theme/features/code/`：源码标签、编辑器、运行沙箱与专用 Worker；文件草稿由 `use-code-files.ts` 管理。
+- `theme/features/code/execution.ts`：执行生命周期和唯一结束入口；通过窄接口接收沙箱创建与编译能力，返回统一结果，组件和批量测试直接等待 Promise。
 - `theme/features/diagrams/`：Mermaid 展示、播放与尺寸控制。
 - `theme/features/graph/`：知识图谱布局和交互。
 - `theme/features/home/`：首页与星系；交互绑定、控制器、布局和渲染器职责分开。
@@ -27,3 +28,7 @@
 `site/notes/`、`.vitepress/generated/`、`.vitepress/cache/`、`.vitepress/dist/` 和生成的 `public/data/`、`public/optimized-images/` 都是产物，不手工修改。
 
 修改内容转换规则时同步维护缓存依赖；文件支持范围由 `content/file-types.ts` 统一提供。公共方法应有实际复用点，不为相似但独立变化的代码强行增加抽象。
+
+链接解析由 `content/reference-resolver.ts` 的有序函数规则处理，返回链接、替代文字或图片输出；`content/markdown.ts` 只负责 Markdown 和 HTML 格式适配。新规则加入组合入口，已有解析规则和两种输出适配无需跟随修改。
+
+执行器的不同运行时必须遵守同一消息与终止契约，成功、失败、取消和超时都只结算一次。运行时、编译器和 UI 分别负责各自能力；不通过继承模拟并不支持的能力，也不为未开放的语言建立执行策略。

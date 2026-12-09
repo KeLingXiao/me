@@ -101,6 +101,7 @@ export function syncRepository(root: string) {
     for (const name of [
       'sync.ts',
       'markdown.ts',
+      'reference-resolver.ts',
       'images.ts',
       'paths.ts',
       'code-references.ts',

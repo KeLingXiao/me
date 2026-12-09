@@ -1,31 +1,45 @@
-import fs from 'node:fs';
 import path from 'node:path';
-import {collator, isCodePath, url} from './paths.ts';
-import type {createCodeReferences} from './code-references.ts';
-interface MarkdownOptions {
-  root: string;
-  publicDirectory: string;
-  codeReference: ReturnType<typeof createCodeReferences>['resolve'];
-  publishMarkdown: (source: string) => void;
-  dependency?: (file: string) => void;
-  optimizedImage?: (
-    source: string,
-    label?: string,
-    href?: string,
-  ) => string | null;
-}
-// Converts article links; publishing referenced documents is delegated to the caller.
-export function createMarkdownTransformer({
-  root,
-  publicDirectory,
-  codeReference,
-  publishMarkdown,
-  optimizedImage,
-  dependency,
-}: MarkdownOptions) {
-  function prepareMarkdown(content: string, source: string) {
-    // 只处理 Markdown 正文，代码围栏保持原样。
-    return content
+import {url} from './paths.ts';
+import {
+  createReferenceResolver,
+  type ReferenceOptions,
+} from './reference-resolver.ts';
+
+const attribute = (value: string) =>
+  value.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+
+// Only the output adapters know Markdown/HTML syntax; resolution is shared.
+export function createMarkdownTransformer(options: ReferenceOptions) {
+  const resolve = createReferenceResolver(options);
+  function htmlHref(href: string, source: string) {
+    if (href.startsWith('/notes/')) {
+      const parsed = new URL(href, 'https://site.invalid/');
+      return (
+        '/me' +
+        parsed.pathname +
+        (parsed.pathname.endsWith('.html') ? '' : '.html') +
+        parsed.search +
+        parsed.hash
+      );
+    }
+    const markdown = href.match(/^([^?#]+\.md)([?#].*)?$/i);
+    if (!/^[a-z]+:/i.test(href) && markdown)
+      return (
+        '/me' +
+        url(
+          path.relative(
+            options.root,
+            path.resolve(path.dirname(source), decodeURI(markdown[1])),
+          ),
+        ) +
+        '.html' +
+        (markdown[2] || '')
+      );
+    return href;
+  }
+  return (content: string, source: string) =>
+    content
+      // Code fences are literal examples and must not trigger file operations.
       .split(
         /(^\s*```[^\n]*\n[\s\S]*?^\s*```\s*$|^\s*~~~[^\n]*\n[\s\S]*?^\s*~~~\s*$)/m,
       )
@@ -36,122 +50,56 @@ export function createMarkdownTransformer({
               .replace(
                 /(!?)\[([^\]]*)\]\(([^\s)]+)\)/g,
                 (match, image, label, href) => {
-                  if (href === 'url' || href === './url')
-                    return `${label}（待补充）`;
-                  if (/^(?:[a-z]+:|#|\/)/i.test(href)) return match;
-                  const resolved = path.resolve(
-                    path.dirname(source),
-                    decodeURI(href.split(/[?#]/)[0]),
-                  );
-                  const relative = path.relative(root, resolved);
-                  dependency?.(resolved);
-                  const optimized = image
-                    ? optimizedImage?.(resolved, label, href)
-                    : null;
-                  if (optimized) return optimized;
-                  const publicAsset = path.relative(publicDirectory, resolved);
-                  if (
-                    image &&
-                    !path.isAbsolute(publicAsset) &&
-                    !publicAsset.startsWith('..') &&
-                    fs.existsSync(resolved)
-                  ) {
-                    return `![${label}](/${publicAsset.split(path.sep).map(encodeURIComponent).join('/')})`;
+                  const result = resolve({href, label, image: !!image, source});
+                  switch (result.kind) {
+                    case 'unchanged':
+                      return match;
+                    case 'html':
+                      return result.html;
+                    case 'text':
+                      return `${result.label}（${result.suffix}）`;
+                    case 'link':
+                      return `${result.image ? '!' : ''}[${result.label}](${result.href})`;
                   }
-                  if (isCodePath(relative)) {
-                    if (
-                      /\.(md|markdown)$/i.test(resolved) &&
-                      fs.existsSync(resolved) &&
-                      fs.statSync(resolved).isFile()
-                    ) {
-                      publishMarkdown(resolved);
-                      return `[${label || path.basename(resolved)}](${url(relative)}${href.includes('#') ? '#' + href.split('#')[1] : ''})`;
-                    }
-                    const reference = codeReference(
-                      resolved,
-                      relative,
-                      href,
-                      source,
-                    );
-                    if (reference)
-                      return `[${label || path.basename(resolved)}](${reference})`;
-                    return `[${label || path.basename(resolved)}](https://github.com/Like-Su/me/blob/main/${relative.split(path.sep).map(encodeURIComponent).join('/')})`;
-                  }
-                  if (
-                    fs.existsSync(resolved) &&
-                    fs.statSync(resolved).isDirectory()
-                  ) {
-                    const pages = fs
-                      .readdirSync(resolved)
-                      .filter((name) => /\.md$/i.test(name))
-                      .sort(collator.compare);
-                    const landing =
-                      pages.find((name) =>
-                        /^(readme|index)\.md$/i.test(name),
-                      ) || pages[0];
-                    if (landing)
-                      return `[${label || path.basename(resolved)}](${url(path.relative(root, path.join(resolved, landing)))})`;
-                    return `[${label || path.basename(resolved)}](https://github.com/Like-Su/me/tree/main/${relative.split(path.sep).map(encodeURIComponent).join('/')})`;
-                  }
-                  if (!fs.existsSync(resolved)) {
-                    const repaired = path.resolve(
-                      path.dirname(source),
-                      '..',
-                      decodeURI(href.split('#')[0]),
-                    );
-                    dependency?.(repaired);
-                    if (fs.existsSync(repaired) && repaired.startsWith(root)) {
-                      return `${image}[${label}](../${href})`;
-                    }
-                    if (!image || /\.md(?:#.*)?$/i.test(href))
-                      return `${label}（链接待补充）`;
-                  }
-                  return match;
                 },
               )
               .replace(
-                /<a\b([^>]*?)href="([^"#]+)"([^>]*)>([\s\S]*?)<\/a>/g,
+                /<a\b([^>]*?)href="([^"]+)"([^>]*)>([\s\S]*?)<\/a>/g,
                 (match, before, href, after, body) => {
-                  if (/^(?:[a-z]+:|#|\/)/i.test(href)) return match;
-                  const converted = prepareMarkdown(`[链接](${href})`, source);
-                  let target = converted.match(/^\[链接\]\((.*)\)$/)?.[1];
-                  // 原始 HTML 不经过 VitePress 的 Markdown 链接处理，显式补齐部署路径。
-                  if (target?.startsWith('/notes/')) {
-                    const parsed = new URL(target, 'https://site.invalid/');
-                    target =
-                      '/me' +
-                      parsed.pathname +
-                      (parsed.pathname.endsWith('.html') ? '' : '.html') +
-                      parsed.search +
-                      parsed.hash;
-                  } else if (
-                    target &&
-                    !/^[a-z]+:/i.test(target) &&
-                    /\.md$/i.test(target)
-                  ) {
-                    target =
-                      '/me' +
-                      url(
-                        path.relative(
-                          root,
-                          path.resolve(path.dirname(source), decodeURI(target)),
-                        ),
-                      ) +
-                      '.html';
+                  const result = resolve({
+                    href: href.replace(/&amp;/g, '&'),
+                    label: body,
+                    image: false,
+                    source,
+                  });
+                  if (result.kind === 'unchanged') return match;
+                  if (result.kind === 'text')
+                    return `<span>${body}（${result.suffix}）</span>`;
+                  if (result.kind !== 'link') return match;
+                  const target = htmlHref(result.href, source);
+                  const code = new URL(
+                    target,
+                    'https://site.invalid/',
+                  ).searchParams.get('code');
+                  let attributes = before + after;
+                  if (code) {
+                    const classes = /\bclass\s*=\s*(["'])(.*?)\1/i;
+                    attributes = classes.test(attributes)
+                      ? attributes.replace(
+                          classes,
+                          (_match, quote, value) =>
+                            `class=${quote}${value.split(/\s+/).includes('vp-raw') ? value : value + ' vp-raw'}${quote}`,
+                        )
+                      : attributes + ' class="vp-raw"';
+                    attributes = attributes.replace(
+                      /\sdata-code-source\s*=\s*(["']).*?\1/gi,
+                      '',
+                    );
+                    attributes += ` data-code-source="${attribute(code)}"`;
                   }
-                  const code = target
-                    ? new URL(target, 'https://site.invalid/').searchParams.get(
-                        'code',
-                      )
-                    : null;
-                  return target
-                    ? `<a ${before}href="${target.replace(/&/g, '&amp;')}"${code ? ' class="vp-raw" data-code-source="' + code.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"' : ''}${after}>${body}</a>`
-                    : `<span>${body}（链接待补充）</span>`;
+                  return `<a ${attributes.trim()} href="${attribute(target)}">${body}</a>`;
                 },
               ),
       )
       .join('');
-  }
-
-  return prepareMarkdown;
 }

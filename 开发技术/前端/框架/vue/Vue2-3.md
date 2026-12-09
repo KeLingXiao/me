@@ -521,6 +521,7 @@ Vue3 采用 Proxy 对象级代理, 所以不会出现通过 属性代理的方�
 1. Vue3 依赖关系
 
 如下所示 下面就是 Vue3 的依赖关系
+
 ```mermaid
 flowchart LR
   A[读取 Proxy 属性] --> B[track 收集当前 effect]
@@ -700,6 +701,28 @@ function vIf(el) {
 ```
 
 ## v-if 和 v-for 优先级
+
+Vue2/3 版本 两个优先级是相反的
+
+- Vue2: v-for > v-if
+- Vue3: v-if > v-for
+
+我们来讲讲为何 Vue3 改进了该 优先级, 在统一标签使用 v-if 和 v-for 时, 假设 v-if 已经判断为 false 时还有必要执行 v-for 吗? 这是没有必要的, 所以 Vue3 修改了该优先级机制.
+
+就算修改了优先级 这也不是最佳实践的 方案, 我们应该要让 v-if 在父级判断 v-for 在子元素中遍历 这才是最佳实践, 若是需要逐条判断的话 则可以使用 template 模板来 包裹需要判断的内容 这也是最佳实践
+
+到此我们实现一个 v-for, 我们只实现最核心的能力, 逻辑还是非常简单的
+
+- 先获取到有设置 v-for 属性元素
+- 克隆一份节点保存 方便后续 遍历时候更新
+- 闭包形式返回 模拟 render 过程
+- 调用 render 则调用 renderList
+- 将数据传递给 renderList 在 回调函数内部 生成一个新的 li 节点并处理其中 textContent 部分
+- 最后插入到页面上
+
+```ts
+![](./code/2.compiler/1.v-for.ts)
+```
 
 ## watch 和 computed
 

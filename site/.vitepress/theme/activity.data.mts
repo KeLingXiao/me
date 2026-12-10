@@ -1,6 +1,7 @@
 import {fileURLToPath} from 'node:url';
 import {cachedGitLog} from '../content/git-history.ts';
-export default {
+export declare const data: ReturnType<typeof loader.load>;
+const loader = {
   watch: ['../../../.git/logs/HEAD', '../../../.git/refs/heads/**'],
   load() {
     const counts: Record<string, number> = {};
@@ -46,3 +47,5 @@ export default {
     };
   },
 };
+
+export default loader;

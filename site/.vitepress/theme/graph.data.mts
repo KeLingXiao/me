@@ -2,10 +2,22 @@ import {createContentLoader} from 'vitepress';
 import {normalizePage} from '../shared/links';
 import {topicFor} from '../shared/topics';
 import {roadmaps} from './roadmaps';
+import {withoutBase} from '../shared/site-config';
+export interface GraphData {
+  nodes: {
+    id: string;
+    url: string;
+    title: string;
+    group: string;
+    topic: string;
+  }[];
+  edges: {from: string; to: string; kind: 'reference' | 'prerequisite'}[];
+}
+export declare const data: GraphData;
 export default createContentLoader('notes/**/*.md', {
   includeSrc: true,
   render: true,
-  transform(pages) {
+  transform(pages): GraphData {
     const nodes = pages
       .filter((p) => topicFor(p.url))
       .map((p) => ({
@@ -19,7 +31,7 @@ export default createContentLoader('notes/**/*.md', {
         topic: topicFor(p.url)!.id,
       }));
     const ids = new Set(nodes.map((n) => n.id));
-    const edges = new Map();
+    const edges = new Map<string, GraphData['edges'][number]>();
     for (const page of pages) {
       const from = normalizePage(page.url);
       if (!ids.has(from)) continue;
@@ -33,7 +45,7 @@ export default createContentLoader('notes/**/*.md', {
           url.searchParams.has('code')
         )
           continue;
-        const to = normalizePage(url.pathname.replace(/^\/me\//, '/'));
+        const to = normalizePage(withoutBase(url.pathname));
         if (to === from || !ids.has(to)) continue;
         const key = from + '|' + to;
         edges.set(key, {from, to, kind: 'reference'});

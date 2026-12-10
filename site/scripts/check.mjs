@@ -3,7 +3,9 @@ import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 
 const checks = [
+  'check-date-time.mjs',
   'check-feature-state.mjs',
+  'check-payload-cache.mjs',
   'check-reading.mjs',
   'check-orbit-interactions.mjs',
   'check-runner.mjs',
@@ -21,6 +23,7 @@ const checks = [
   'check-source-files.mjs',
   'check-learning.mjs',
   'check-learning-storage.mjs',
+  'check-learning-recovery.mjs',
   'check-orbit-performance.mjs',
   'check-orbit-worker.mjs',
   'check-page-motion.mjs',

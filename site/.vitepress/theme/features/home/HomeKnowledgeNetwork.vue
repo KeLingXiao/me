@@ -70,7 +70,7 @@ function chooseLabels(bodies: any[], width: number, height: number) {
       if (count >= limit && !focused) continue;
       let units = labelWidths.get(article.url);
       if (units === undefined) {
-        units = Array.from(article.title || '').reduce(
+        units = Array.from(String(article.title || '')).reduce(
           (sum, char) => sum + (char.charCodeAt(0) > 255 ? 1 : 0.6),
           0,
         );

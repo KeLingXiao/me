@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": ["node"]
+  },
+  "include": [
+    ".vitepress/config.mts",
+    ".vitepress/sidebar.ts",
+    ".vitepress/content/**/*.ts",
+    ".vitepress/plugins/**/*.ts",
+    ".vitepress/theme/*.data.mts"
+  ],
+  "exclude": []
+}

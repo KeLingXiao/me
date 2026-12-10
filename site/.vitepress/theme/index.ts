@@ -1,3 +1,4 @@
+import type {Theme} from 'vitepress';
 import DefaultTheme from 'vitepress/theme';
 import Layout from './Layout.vue';
 import CodeFileTabs from './features/code/CodeFileTabs.vue';
@@ -37,4 +38,4 @@ export default {
       defineAsyncComponent(() => import('./components/TopicOverview.vue')),
     );
   },
-};
+} satisfies Theme;

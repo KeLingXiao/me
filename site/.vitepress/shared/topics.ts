@@ -34,14 +34,6 @@ export const topics = [
     ],
   },
   {
-    id: 'languages',
-    title: '语言与运行时',
-    symbol: '{}',
-    description: '打牢语言基础，理解类型系统与运行时。',
-    detail: '其他编程语言与运行时',
-    roots: [],
-  },
-  {
     id: 'backend',
     title: '后端与架构',
     symbol: 'DB',

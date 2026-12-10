@@ -8,6 +8,7 @@ const checks = [
   'check-orbit-interactions.mjs',
   'check-runner.mjs',
   'check-execution.mjs',
+  'check-worker-client.mjs',
   'check-generated-files.mjs',
   'check-performance.mjs',
   'check-interaction-upgrades.mjs',

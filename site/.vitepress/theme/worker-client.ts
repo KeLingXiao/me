@@ -1,71 +1,110 @@
-// Shared workers retain their engines between requests and retire after idle time.
-export function createTasks(factory: () => Worker, idleMilliseconds = 30_000) {
-  let worker: Worker | undefined,
-    sequence = 0;
-  let idle: ReturnType<typeof setTimeout> | undefined;
-  const pending = new Map<
-    number,
-    {
-      resolve: (result: string) => void;
-      reject: (error: Error) => void;
-      remove: () => void;
-    }
-  >();
-  function retire() {
-    worker?.terminate();
-    worker = undefined;
+type WorkerReply = {id: number} & (
+  {result: string; error?: never} | {error: string; result?: never}
+);
+
+// Compilation and highlighting only need this transport, not the entire Worker API.
+export interface TaskWorker {
+  onmessage?: ((event: MessageEvent<WorkerReply>) => void) | null;
+  onerror?: ((event: ErrorEvent) => void) | null;
+  postMessage(message: {id: number; input: unknown}): void;
+  terminate(): void;
+}
+interface PendingTask {
+  resolve: (result: string) => void;
+  reject: (error: Error) => void;
+  remove: () => void;
+}
+
+// One client owns one lazily created worker and all of its outstanding requests.
+export class WorkerTaskClient {
+  #factory: () => TaskWorker;
+  #idleMilliseconds: number;
+  #worker: TaskWorker | undefined;
+  #sequence = 0;
+  #idle: ReturnType<typeof setTimeout> | undefined;
+  #pending = new Map<number, PendingTask>();
+  #disposed = false;
+
+  constructor(factory: () => TaskWorker, idleMilliseconds = 30_000) {
+    this.#factory = factory;
+    this.#idleMilliseconds = idleMilliseconds;
   }
-  function scheduleIdle() {
-    clearTimeout(idle);
-    if (!pending.size) idle = setTimeout(retire, idleMilliseconds);
-  }
-  return (input: unknown, signal?: AbortSignal) =>
-    new Promise<string>((resolve, reject) => {
-      if (signal?.aborted) {
+
+  // Bound so callers can pass request directly to an editor or executor.
+  request = (input: unknown, signal?: AbortSignal): Promise<string> =>
+    new Promise((resolve, reject) => {
+      if (this.#disposed || signal?.aborted) {
         reject(new DOMException('Cancelled', 'AbortError'));
         return;
       }
-      clearTimeout(idle);
-      if (!worker) {
-        const current = factory();
-        worker = current;
-        current.onmessage = ({data}) => {
-          if (worker !== current) return;
-          const task = pending.get(data.id);
-          if (!task) return;
-          pending.delete(data.id);
-          task.remove();
-          if (data.error) task.reject(new Error(data.error));
-          else task.resolve(data.result);
-          scheduleIdle();
-        };
-        current.onerror = () => {
-          if (worker !== current) return;
-          for (const task of pending.values()) {
-            task.remove();
-            task.reject(new Error('Worker unavailable'));
-          }
-          pending.clear();
-          retire();
-          scheduleIdle();
-        };
-      }
-      const id = ++sequence;
-      const abort = () => {
-        pending.delete(id);
-        reject(new DOMException('Cancelled', 'AbortError'));
-        scheduleIdle();
-      };
-      const remove = () => signal?.removeEventListener('abort', abort);
-      pending.set(id, {resolve, reject, remove});
+      clearTimeout(this.#idle);
+      const worker = this.#getWorker();
+      const id = ++this.#sequence;
+      const abort = () =>
+        this.#settle(id, new DOMException('Cancelled', 'AbortError'));
+      this.#pending.set(id, {
+        resolve,
+        reject,
+        remove: () => signal?.removeEventListener('abort', abort),
+      });
       signal?.addEventListener('abort', abort, {once: true});
       try {
         worker.postMessage({id, input});
       } catch (error) {
-        pending.delete(id);
-        remove();
-        reject(error instanceof Error ? error : new Error(String(error)));
-        scheduleIdle();
+        this.#settle(
+          id,
+          error instanceof Error ? error : new Error(String(error)),
+        );
       }
     });
+
+  dispose() {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    this.#retire();
+    for (const id of this.#pending.keys())
+      this.#settle(id, new DOMException('Cancelled', 'AbortError'));
+  }
+
+  #getWorker() {
+    if (this.#worker) return this.#worker;
+    const current = this.#factory();
+    this.#worker = current;
+    current.onmessage = ({data}) => {
+      if (this.#worker !== current) return;
+      if (data.error !== undefined)
+        this.#settle(data.id, new Error(data.error));
+      else this.#settle(data.id, undefined, data.result);
+    };
+    current.onerror = () => {
+      if (this.#worker !== current) return;
+      this.#retire();
+      for (const id of this.#pending.keys())
+        this.#settle(id, new Error('Worker unavailable'));
+    };
+    return current;
+  }
+
+  #settle(id: number, error?: Error, result = '') {
+    const task = this.#pending.get(id);
+    if (!task) return;
+    this.#pending.delete(id);
+    task.remove();
+    if (error) task.reject(error);
+    else task.resolve(result);
+    if (!this.#pending.size && !this.#disposed) {
+      clearTimeout(this.#idle);
+      this.#idle = setTimeout(() => this.#retire(), this.#idleMilliseconds);
+    }
+  }
+
+  #retire() {
+    clearTimeout(this.#idle);
+    const worker = this.#worker;
+    this.#worker = undefined;
+    if (worker) {
+      worker.onmessage = worker.onerror = null;
+      worker.terminate();
+    }
+  }
 }

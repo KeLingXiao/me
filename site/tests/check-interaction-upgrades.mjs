@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {createTasks} from '../.vitepress/theme/worker-client.ts';
 import {findOffset} from '../.vitepress/theme/features/reader/search-index.ts';
 import {
   createMarkdownCache,
@@ -15,57 +14,6 @@ import {
 } from '../.vitepress/content/media/image-pipeline.mjs';
 import sharp from 'sharp';
 
-const workers = [];
-const tasks = createTasks(() => {
-  const worker = {
-    postMessage(data) {
-      worker.last = data;
-    },
-    terminate() {
-      worker.terminated = true;
-    },
-  };
-  workers.push(worker);
-  return worker;
-}, 5);
-const controller = new AbortController();
-const old = tasks('stale', controller.signal);
-controller.abort();
-await assert.rejects(old, {name: 'AbortError'});
-const latest = tasks('latest');
-const current = workers.at(-1);
-current.onmessage({data: {id: current.last.id - 1, result: 'stale'}});
-current.onmessage({data: {id: current.last.id, result: 'latest'}});
-assert.equal(await latest, 'latest');
-await new Promise((resolve) => setTimeout(resolve, 10));
-assert.equal(current.terminated, true);
-const failed = tasks('error');
-const broken = workers.at(-1);
-broken.onerror();
-await assert.rejects(failed, /unavailable/);
-const recovered = tasks('recovered');
-const replacement = workers.at(-1);
-broken.onerror();
-broken.onmessage({data: {id: replacement.last.id, result: 'outdated'}});
-replacement.onmessage({data: {id: replacement.last.id, result: 'recovered'}});
-assert.equal(await recovered, 'recovered');
-assert.notEqual(replacement.terminated, true);
-await new Promise((resolve) => setTimeout(resolve, 10));
-const cloneWorker = {
-  postMessage() {
-    throw new DOMException('Cannot clone input', 'DataCloneError');
-  },
-  terminate() {
-    this.terminated = true;
-  },
-};
-const cloning = createTasks(() => cloneWorker, 5);
-await assert.rejects(
-  cloning(() => {}),
-  {name: 'DataCloneError'},
-);
-await new Promise((resolve) => setTimeout(resolve, 10));
-assert.equal(cloneWorker.terminated, true, 'failed requests must retire');
 const offsets = [
   {start: 0, end: 3},
   {start: 3, end: 7},
@@ -171,5 +119,5 @@ try {
   fs.rmSync(root, {recursive: true, force: true});
 }
 console.log(
-  'PASS: worker cancellation/errors/retirement, text offset boundaries, dependency invalidation, image cache versions/dimensions and no-op writes',
+  'PASS: text offset boundaries, dependency invalidation, image cache versions/dimensions and no-op writes',
 );

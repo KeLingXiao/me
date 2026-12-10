@@ -1,3 +1,4 @@
+import {siteConfig} from './shared/site-config';
 import {defineConfig} from 'vitepress';
 import {createNavigation} from './sidebar';
 import {syncRepository} from './content/sync';
@@ -17,7 +18,7 @@ export default defineConfig({
   appearance: 'force-dark',
   title: 'CS Lab',
   description: '面向开发者的计算机知识库与系统化学习路线',
-  base: '/me/',
+  base: siteConfig.base,
   // Keep local dependency workspaces out of page discovery and dependency scanning.
   srcExclude: [
     '.math-install/**',
@@ -123,7 +124,7 @@ export default defineConfig({
       {text: '学习主题', items: topicNavigation},
     ],
     sidebar,
-    socialLinks: [{icon: 'github', link: 'https://github.com/Like-Su/me'}],
+    socialLinks: [{icon: 'github', link: siteConfig.repository}],
     search: {
       provider: 'local',
       options: {

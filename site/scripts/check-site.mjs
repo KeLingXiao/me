@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {siteConfig} from '../.vitepress/shared/site-config.ts';
 
 const root = path.resolve(import.meta.dirname, '../.vitepress/dist');
 const failures = [];
@@ -21,14 +22,17 @@ function walk(directory) {
         .replace(/&#39;/g, "'")
         .split(/[?#]/)[0];
       if (!href || /^(?:https?:|data:|mailto:|tel:|\/\/)/.test(href)) continue;
-      if (href.startsWith('/') && !href.startsWith('/me/')) {
+      if (href.startsWith('/') && !href.startsWith(siteConfig.base)) {
         failures.push(`${filename}: base 路径错误 ${href}`);
         continue;
       }
       let target;
       try {
-        target = href.startsWith('/me/')
-          ? path.join(root, decodeURIComponent(href.slice(4)))
+        target = href.startsWith(siteConfig.base)
+          ? path.join(
+              root,
+              decodeURIComponent(href.slice(siteConfig.base.length)),
+            )
           : path.resolve(path.dirname(filename), decodeURIComponent(href));
       } catch {
         failures.push(`${filename}: 无效 URL ${href}`);

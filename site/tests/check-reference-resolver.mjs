@@ -5,6 +5,7 @@ import {createTestRepository} from './helpers/repository.mjs';
 import {createReferenceResolver} from '../.vitepress/content/reference-resolver.ts';
 import {createMarkdownTransformer} from '../.vitepress/content/markdown.ts';
 import {createCodeReferences} from '../.vitepress/content/code-references.ts';
+import {withoutBase} from '../.vitepress/shared/site-config.ts';
 
 const {root, site, cleanup} = createTestRepository();
 try {
@@ -63,6 +64,42 @@ try {
   assert.ok(dependencies.includes(path.join(docs, 'code/example.ts')));
 
   const render = createMarkdownTransformer(options);
+  for (const base of ['/', '/lab/', '/nested/lab/']) {
+    const deployment = {
+      base,
+      repository: 'https://github.com/example/docs',
+      branch: 'docs',
+    };
+    const custom = createMarkdownTransformer({...options, deployment});
+    assert.ok(
+      custom('<a href="./guide.md?view=1#part">Guide</a>', source).includes(
+        `${base}notes/docs/guide.html?view=1#part`,
+      ),
+    );
+    const resolveCustom = createReferenceResolver({...options, deployment});
+    assert.equal(
+      resolveCustom({href: './empty', source, image: false, label: 'Empty'})
+        .href,
+      'https://github.com/example/docs/tree/docs/docs/empty',
+    );
+    assert.equal(
+      resolveCustom({
+        href: './code/missing.ts',
+        source,
+        image: false,
+        label: 'Code',
+      }).href,
+      'https://github.com/example/docs/blob/docs/docs/code/missing.ts',
+    );
+    assert.equal(
+      withoutBase(`${base}notes/example.html`, base),
+      '/notes/example.html',
+    );
+  }
+  assert.equal(
+    withoutBase('/laboratory/notes/example', '/lab/'),
+    '/laboratory/notes/example',
+  );
   const markdown = render('[阅读](./code/example.ts?run=0#value)', source);
   assert.ok(
     render('![](./code/example.ts)', source).startsWith('[example.ts]('),

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {siteConfig} from '../../../shared/site-config';
 import {withBase} from 'vitepress';
 import {ref, onMounted, onUnmounted} from 'vue';
 import {topics} from '../../../shared/topics';
@@ -260,7 +261,7 @@ function search() {
           <span>© 2026 CS Lab</span>
 
           <a
-            href="https://github.com/Like-Su/me"
+            :href="siteConfig.repository"
             target="_blank"
             rel="noopener noreferrer"
           >

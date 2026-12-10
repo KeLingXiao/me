@@ -1,3 +1,4 @@
+import {siteConfig} from '../shared/site-config.ts';
 import path from 'node:path';
 import {url} from './paths.ts';
 import {
@@ -11,11 +12,12 @@ const attribute = (value: string) =>
 // Only the output adapters know Markdown/HTML syntax; resolution is shared.
 export function createMarkdownTransformer(options: ReferenceOptions) {
   const resolve = createReferenceResolver(options);
+  const base = (options.deployment ?? siteConfig).base.replace(/\/$/, '');
   function htmlHref(href: string, source: string) {
     if (href.startsWith('/notes/')) {
       const parsed = new URL(href, 'https://site.invalid/');
       return (
-        '/me' +
+        base +
         parsed.pathname +
         (parsed.pathname.endsWith('.html') ? '' : '.html') +
         parsed.search +
@@ -25,7 +27,7 @@ export function createMarkdownTransformer(options: ReferenceOptions) {
     const markdown = href.match(/^([^?#]+\.md)([?#].*)?$/i);
     if (!/^[a-z]+:/i.test(href) && markdown)
       return (
-        '/me' +
+        base +
         url(
           path.relative(
             options.root,
@@ -87,7 +89,7 @@ export function createMarkdownTransformer(options: ReferenceOptions) {
                     attributes = classes.test(attributes)
                       ? attributes.replace(
                           classes,
-                          (_match, quote, value) =>
+                          (_match: string, quote: string, value: string) =>
                             `class=${quote}${value.split(/\s+/).includes('vp-raw') ? value : value + ' vp-raw'}${quote}`,
                         )
                       : attributes + ' class="vp-raw"';

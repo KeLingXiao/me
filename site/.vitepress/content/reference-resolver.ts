@@ -1,9 +1,11 @@
+import {siteConfig, type SiteConfig} from '../shared/site-config.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import {collator, isCodePath, url} from './paths.ts';
 import {toPosixPath} from '../shared/file-path.ts';
 
 export interface ReferenceOptions {
+  deployment?: SiteConfig;
   root: string;
   publicDirectory: string;
   codeReference: (
@@ -37,6 +39,7 @@ type Rule = (context: Context) => ReferenceResult | undefined;
 // Rules handle one reference each; Markdown and HTML adapters share these results.
 export function createReferenceResolver({
   root,
+  deployment = siteConfig,
   publicDirectory,
   codeReference,
   publishMarkdown,
@@ -85,7 +88,7 @@ export function createReferenceResolver({
         label,
         href:
           codeReference(resolved, relative, href, source) ||
-          `https://github.com/Like-Su/me/blob/main/${toPosixPath(relative).split('/').map(encodeURIComponent).join('/')}`,
+          `${deployment.repository}/blob/${encodeURIComponent(deployment.branch)}/${toPosixPath(relative).split('/').map(encodeURIComponent).join('/')}`,
       };
     },
     ({resolved, relative, label}) => {
@@ -102,7 +105,7 @@ export function createReferenceResolver({
         label: label || path.basename(resolved),
         href: landing
           ? url(path.relative(root, path.join(resolved, landing)))
-          : `https://github.com/Like-Su/me/tree/main/${toPosixPath(relative).split('/').map(encodeURIComponent).join('/')}`,
+          : `${deployment.repository}/tree/${encodeURIComponent(deployment.branch)}/${toPosixPath(relative).split('/').map(encodeURIComponent).join('/')}`,
       };
     },
     ({resolved, source, href, label, image}) => {

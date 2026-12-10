@@ -42,7 +42,29 @@ assert.equal(session.draft.value, 'edited main');
 session.selectFile(999);
 assert.equal(session.activeFile.value, 0);
 session.openFiles({...main, source: 'reloaded'});
-assert.equal(session.draft.value, 'reloaded');
+assert.equal(session.draft.value, 'edited main', 'reopening preserves edits');
+session.resetFile();
+assert.equal(session.draft.value, 'reloaded', 'reset uses the latest example');
+session.openFiles(main);
+assert.equal(session.draft.value, 'main', 'reset also removes the saved draft');
+session.draft.value = '';
+session.entry.value = undefined; // The panel clears the old entry while fetching.
+session.openFiles(main);
+assert.equal(session.draft.value, '', 'empty drafts survive panel loading');
+session.openFiles({...main, path: 'code/other.ts', source: 'other'});
+session.openFiles(main);
+assert.equal(
+  session.draft.value,
+  '',
+  'opening another source retains earlier drafts',
+);
+const freshSession = useCodeFiles();
+freshSession.openFiles(main);
+assert.equal(
+  freshSession.draft.value,
+  'main',
+  'new page sessions start from source',
+);
 
 const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
 try {

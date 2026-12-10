@@ -192,6 +192,9 @@ async function open(url: URL, link?: HTMLAnchorElement, updateUrl = true) {
       cause instanceof Error ? cause.message : '代码暂时无法加载，请稍后重试。';
   }
 }
+function retryLoad() {
+  return open(new URL(sourceHref.value));
+}
 function click(event: MouseEvent) {
   if (
     event.defaultPrevented ||
@@ -327,7 +330,7 @@ onUnmounted(() => {
         currentFile?.path
       }}</span>
       <nav class="code-reader-actions" aria-label="代码工具">
-        <button class="reference-button" @click="reset">恢复源码</button
+        <button class="reference-button" @click="reset">恢复当前文件示例</button
         ><button class="reference-button" @click="copy">{{ copied }}</button>
       </nav>
     </div>
@@ -336,9 +339,7 @@ onUnmounted(() => {
     </div>
     <div v-else-if="error" class="code-reader-message" role="alert">
       <p>{{ error }}</p>
-      <button class="reference-button" @click="open(new URL(sourceHref))">
-        重试
-      </button>
+      <button class="reference-button" @click="retryLoad">重试</button>
     </div>
     <div v-else-if="entry" class="code-reader-body">
       <nav class="code-file-selectors" aria-label="源码文件">
@@ -355,12 +356,12 @@ onUnmounted(() => {
       <HighlightedEditor
         :key="currentFile?.path"
         v-model="draft"
-        :language="currentFile?.language"
+        :language="currentFile?.language || 'text'"
       />
     </div>
     <footer v-if="entry" class="code-reader-status">
       <span>{{ currentFile?.language }} · {{ lineCount }} 行</span
-      ><span>Tab 缩进 · 修改不会写回仓库</span>
+      ><span>草稿仅在本次页面会话保留 · 刷新后清除</span>
     </footer>
   </aside>
 </template>

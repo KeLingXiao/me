@@ -5,27 +5,38 @@ import type {CodeSource} from '../../../shared/code-source';
 export function useCodeFiles() {
   const entry = ref<CodeSource>();
   const activeFile = ref(0);
-  const draft = ref('');
+  const text = ref('');
   const drafts = new Map<string, string>();
   const codeFiles = computed(() =>
     entry.value ? [entry.value, ...(entry.value.dependencies || [])] : [],
   );
   const currentFile = computed(() => codeFiles.value[activeFile.value]);
+  const draft = computed({
+    get: () => text.value,
+    set(value: string) {
+      text.value = value;
+      const file = currentFile.value;
+      if (file) {
+        if (value === file.source) drafts.delete(file.path);
+        else drafts.set(file.path, value);
+      }
+    },
+  });
   function selectFile(index: number) {
     if (!codeFiles.value[index]) return;
-    if (currentFile.value) drafts.set(currentFile.value.path, draft.value);
     activeFile.value = index;
-    draft.value =
-      drafts.get(currentFile.value.path) ?? currentFile.value.source;
+    text.value = drafts.get(currentFile.value.path) ?? currentFile.value.source;
   }
   function openFiles(source: CodeSource) {
     entry.value = source;
     activeFile.value = 0;
-    drafts.clear();
-    draft.value = source.source;
+    text.value = drafts.get(source.path) ?? source.source;
   }
   function resetFile() {
-    draft.value = currentFile.value?.source || '';
+    const file = currentFile.value;
+    if (!file) return;
+    drafts.delete(file.path);
+    text.value = file.source;
   }
   return {
     entry,

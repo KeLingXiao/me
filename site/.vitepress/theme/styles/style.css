@@ -112,8 +112,8 @@
   }
   .VPNavBarSearch .DocSearch-Button {
     width: 44px;
-    min-width: 44px;
-    height: 44px;
+    min-width: 32px;
+    height: 32px;
     justify-content: center;
     padding: 0;
   }
@@ -840,14 +840,15 @@ html:hover,
   .sidebar-toggle {
     position: fixed;
     z-index: 40;
-    left: calc(var(--vp-sidebar-width) - 22px);
-    top: calc(var(--vp-nav-height) + 14px);
+    left: calc(var(--vp-sidebar-width) - 16px);
+    top: 50%;
+    transform: translateY(-50%);
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: 32px;
+    height: 32px;
     border: 1px solid var(--vp-c-divider);
-    border-radius: 12px;
+    border-radius: 50%;
     background: var(--vp-c-bg-elv);
     color: var(--vp-c-text-2);
     box-shadow: 0 3px 12px #0000000a;
@@ -875,13 +876,13 @@ html:hover,
     padding-left: 0;
   }
   .sidebar-collapsed .sidebar-toggle {
-    left: 12px;
+    left: 0;
   }
 }
 @media (min-width: 1440px) {
   .sidebar-toggle {
     left: calc(
-      (100vw - var(--vp-layout-max-width)) / 2 + var(--vp-sidebar-width) - 22px
+      (100vw - var(--vp-layout-max-width)) / 2 + var(--vp-sidebar-width) - 16px
     );
   }
 }
@@ -901,24 +902,6 @@ html:hover,
   }
 }
 
-/* 折叠操作融入导航栏，不再覆盖目录边界。 */
-@media (min-width: 960px) {
-  .reader-shell .sidebar-toggle,
-  .reader-shell.sidebar-collapsed .sidebar-toggle {
-    position: static;
-    flex-shrink: 0;
-    margin-right: 12px;
-    width: 36px;
-    height: 36px;
-    border: 0;
-    border-radius: 6px;
-    box-shadow: none;
-    background: transparent;
-    transition:
-      background-color 0.18s,
-      color 0.18s;
-  }
-}
 .vp-doc mark {
   padding: 0.08em 0.25em;
   border-radius: 3px;
@@ -1036,4 +1019,27 @@ html:hover,
 }
 .reader-shell .VPSidebarItem.is-active > .item > .link {
   background: var(--vp-c-bg-soft);
+}
+
+@supports (interpolate-size: allow-keywords) {
+  .reader-shell .VPSidebarItem.collapsible > .items {
+    interpolate-size: allow-keywords;
+    display: block;
+    height: auto;
+    overflow: clip;
+    transition:
+      height 220ms ease,
+      opacity 180ms ease,
+      visibility 220ms;
+  }
+  .reader-shell .VPSidebarItem.collapsible.collapsed > .items {
+    height: 0;
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reader-shell .VPSidebarItem.collapsible > .items {
+    transition: none;
+  }
 }

@@ -127,7 +127,7 @@ onUnmounted(() => {
     :style="{'--reader-size': `${size}px`}"
   >
     <DefaultTheme.Layout>
-      <template #nav-bar-content-before>
+      <template #layout-top>
         <button
           v-if="
             !page.isNotFound && !focus && page.frontmatter.sidebar !== false
@@ -147,8 +147,6 @@ onUnmounted(() => {
             stroke-width="1.6"
             aria-hidden="true"
           >
-            <rect x="3" y="4" width="18" height="16" rx="3" />
-            <path d="M9 4v16" />
             <path
               class="sidebar-toggle-arrow"
               :d="sidebarCollapsed ? 'm13 9 3 3-3 3' : 'm16 9-3 3 3 3'"

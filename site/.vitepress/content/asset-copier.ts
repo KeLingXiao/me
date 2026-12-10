@@ -1,14 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type {createGeneratedFiles} from './generated-files.ts';
-type Files = ReturnType<typeof createGeneratedFiles>;
+import type {GeneratedOutput} from './generated-files.ts';
 function signature(file: string) {
   if (!fs.existsSync(file)) return '';
   const s = fs.statSync(file);
   return `${s.size}:${s.mtimeMs}:${s.ctimeMs}`;
 }
 // Cache only binary copies. Markdown is always reevaluated for changed links/code.
-export function createAssetCopier(files: Files, cacheFile: string) {
+export function createAssetCopier(files: GeneratedOutput, cacheFile: string) {
   let previous: Record<string, string> = {};
   try {
     previous = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));

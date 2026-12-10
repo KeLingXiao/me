@@ -1,6 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+export interface GeneratedOutput {
+  reserve(file: string): boolean;
+  write(file: string, content: Buffer): void;
+}
+
 // Owns only the generated notes tree; never follows links or deletes source files.
 export function createGeneratedFiles(destination: string) {
   const root = path.resolve(destination);

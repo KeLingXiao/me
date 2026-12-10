@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LocalizedTime from '../../components/LocalizedTime.vue';
 import {siteConfig} from '../../../shared/site-config';
 import {withBase} from 'vitepress';
 import {ref, onMounted, onUnmounted} from 'vue';
@@ -75,16 +76,6 @@ const featuredSections =
     )
     .slice(0, 3) || [];
 const topicTitle = (id: string) => topics.find((t) => t.id === id)?.title || id;
-function formatDate(value: string) {
-  return value
-    ? new Intl.DateTimeFormat('zh-CN', {
-        timeZone: 'Asia/Tokyo',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }).format(new Date(value))
-    : '学习笔记';
-}
 function search() {
   window.dispatchEvent(
     new KeyboardEvent('keydown', {key: 'k', ctrlKey: true, bubbles: true}),
@@ -222,8 +213,11 @@ function search() {
               >
             </nav>
             <div class="note-bottom">
-              <time v-if="featured.updated" :datetime="featured.updated"
-                >更新于 {{ formatDate(featured.updated) }}</time
+              <LocalizedTime
+                v-if="featured.updated"
+                :value="featured.updated"
+                date-only
+                >更新于 </LocalizedTime
               ><a :href="withBase(featured.url)"
                 >阅读这篇笔记 <span aria-hidden="true">→</span></a
               >
@@ -238,7 +232,11 @@ function search() {
               :href="withBase(article.url)"
               ><div>
                 <div class="article-date">
-                  {{ formatDate(article.updated) }}
+                  <LocalizedTime
+                    v-if="article.updated"
+                    :value="article.updated"
+                    date-only
+                  /><span v-else>学习笔记</span>
                 </div>
                 <h3>{{ article.title }}</h3>
                 <p>{{ article.summary }}</p>

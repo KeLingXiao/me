@@ -40,14 +40,9 @@ export function createLearningStorage(getStorage: () => LearningStorage) {
     }
     const data = parseLearning(JSON.parse(current));
     let available = true;
+    const migrations: LearningEntry[] = [];
     for (const entry of data.entries) {
-      let raw;
-      try {
-        raw = storage.getItem(readingKey(entry.path));
-      } catch {
-        available = false;
-        continue;
-      }
+      const raw = storage.getItem(readingKey(entry.path));
       let position;
       try {
         position = JSON.parse(raw || 'null');
@@ -65,13 +60,14 @@ export function createLearningStorage(getStorage: () => LearningStorage) {
           typeof position.heading === 'string'
             ? position.heading.slice(0, 200)
             : '';
-      } else {
-        try {
-          saveReading(entry);
-        } catch {
-          // Quota or permission failures must not discard data already read.
-          available = false;
-        }
+      } else migrations.push(entry);
+    }
+    // Read all records before migrating, so a failed read never triggers writes.
+    for (const entry of migrations) {
+      try {
+        saveReading(entry);
+      } catch {
+        available = false;
       }
     }
     return {data, available};

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LocalizedTime from './components/LocalizedTime.vue';
 import DefaultTheme from 'vitepress/theme';
 import {copyText} from './clipboard';
 import {useReadingProgress} from './features/reader/use-reading-progress';
@@ -169,9 +170,9 @@ onUnmounted(() => {
         </div>
         <div v-if="article" class="reader-meta">
           <span>{{ article.status }}</span><span>约 {{ minutes }} 分钟阅读</span
-          ><time v-if="article.updated" :datetime="article.updated"
-            >更新于 {{ article.updated }}</time
-          >
+          ><LocalizedTime v-if="article.updated" :value="article.updated"
+            >更新于
+          </LocalizedTime>
         </div>
         <p
           v-if="article?.status === '编写中' || article?.status === '草稿'"
@@ -232,6 +233,18 @@ onUnmounted(() => {
         </section>
       </template>
       <template #layout-bottom>
+        <div
+          v-if="learning.storageMessage.value"
+          class="learning-storage-notice"
+          role="status"
+        >
+          <span>{{ learning.storageMessage.value }}</span>
+          <button @click="learning.retryStorage">
+            {{
+              learning.loadStatus.value === 'failed' ? '重试读取' : '重试保存'
+            }}
+          </button>
+        </div>
         <LinkPreview />
         <CodeReference />
         <SidebarEnhancements v-if="page.frontmatter.sidebar !== false" />
@@ -254,3 +267,27 @@ onUnmounted(() => {
     </DefaultTheme.Layout>
   </div>
 </template>
+<style>
+.learning-storage-notice {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 100;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 12px 16px;
+  background: var(--vp-c-bg-elv);
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  font-size: 14px;
+}
+.learning-storage-notice button {
+  flex-shrink: 0;
+  color: var(--vp-c-brand-1);
+  text-decoration: underline;
+}
+</style>

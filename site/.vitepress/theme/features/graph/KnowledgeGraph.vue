@@ -2,11 +2,7 @@
 import {computed, ref, reactive, onMounted, onUnmounted, watch} from 'vue';
 import {withBase} from 'vitepress';
 import {data} from '../../graph.data.mts';
-import {
-  createConstellation,
-  gravityPositions,
-  neighborhood,
-} from './constellation-layout';
+import {gravityPositions, neighborhood} from './constellation-layout';
 import GraphTopicSelect from './GraphTopicSelect.vue';
 import {createDragSimulation} from './graph-drag';
 import {topics} from '../../../shared/topics';
@@ -23,12 +19,8 @@ const scale = ref(1),
   offset = reactive({x: 0, y: 0}),
   svg = ref<SVGSVGElement>(),
   stage = ref<HTMLElement>();
-const nodes = reactive(
-  createConstellation(
-    [...data.nodes].sort((a, b) => a.id.localeCompare(b.id)),
-    data.edges,
-  ),
-);
+const nodes = reactive(data.nodes.map((node) => ({...node})));
+
 type Node = (typeof nodes)[number];
 const lookup = new Map(nodes.map((n) => [n.id, n]));
 const original = new Map(nodes.map((n) => [n.id, {x: n.x, y: n.y}]));
@@ -544,19 +536,16 @@ onUnmounted(() => {
               />
             </g>
             <g v-if="motion" class="light-streams" aria-hidden="true">
-              <circle
+              <path
                 v-for="(e, i) in streams"
                 :key="e.from + '|' + e.to"
-                r="1.8"
-                fill="#e4edff"
-              >
-                <animateMotion
-                  :dur="`${3 + (i % 4)}s`"
-                  :begin="`${-(i % 5)}s`"
-                  repeatCount="indefinite"
-                  :path="path(e)"
-                />
-              </circle>
+                :d="path(e)"
+                pathLength="100"
+                :style="{
+                  animationDuration: `${3 + (i % 4)}s`,
+                  animationDelay: `${-(i % 5)}s`,
+                }"
+              />
             </g>
             <g
               v-for="n in visibleNodes"
@@ -1138,6 +1127,23 @@ aside button:hover {
   [data-node],
   .graph-lines path {
     transition: none;
+  }
+}
+</style>
+
+<style scoped>
+.light-streams path {
+  fill: none;
+  stroke: #e4edff;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-dasharray: 0.7 99.3;
+  vector-effect: non-scaling-stroke;
+  animation: graph-flow 4s linear infinite;
+}
+@keyframes graph-flow {
+  to {
+    stroke-dashoffset: -100;
   }
 }
 </style>

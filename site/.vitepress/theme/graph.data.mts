@@ -1,3 +1,4 @@
+import {createConstellation} from './features/graph/constellation-layout';
 import {createContentLoader} from 'vitepress';
 import {normalizePage} from '../shared/links';
 import {topicFor} from '../shared/topics';
@@ -10,6 +11,13 @@ export interface GraphData {
     title: string;
     group: string;
     topic: string;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    degree: number;
+    radius: number;
+    pinned: boolean;
   }[];
   edges: {from: string; to: string; kind: 'reference' | 'prerequisite'}[];
 }
@@ -59,6 +67,13 @@ export default createContentLoader('notes/**/*.md', {
           edges.set(from + '|' + to, {from, to, kind: 'prerequisite'});
       }
     }
-    return {nodes, edges: [...edges.values()]};
+    const links = [...edges.values()];
+    return {
+      nodes: createConstellation(
+        nodes.sort((a, b) => a.id.localeCompare(b.id)),
+        links,
+      ),
+      edges: links,
+    };
   },
 });

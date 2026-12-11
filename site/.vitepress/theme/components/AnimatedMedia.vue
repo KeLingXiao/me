@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {ref} from 'vue';
+import {ref, watch, onUnmounted} from 'vue';
+import {observeVideoVisibility} from './video-visibility';
 defineProps<{
   src: string;
   poster: string;
@@ -9,10 +10,22 @@ defineProps<{
   height: number;
 }>();
 const failed = ref(false);
+const video = ref<HTMLVideoElement>();
+let stop: (() => void) | undefined;
+watch(
+  video,
+  (element) => {
+    stop?.();
+    stop = element ? observeVideoVisibility(element) : undefined;
+  },
+  {flush: 'post'},
+);
+onUnmounted(() => stop?.());
 </script>
 <template>
   <figure class="animated-media">
     <video
+      ref="video"
       v-if="!failed"
       :src="src"
       :poster="poster"

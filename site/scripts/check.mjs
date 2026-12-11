@@ -16,6 +16,7 @@ const checks = [
   'check-article-index.mjs',
   'check-generated-files.mjs',
   'check-performance.mjs',
+  'check-video-visibility.mjs',
   'check-interaction-upgrades.mjs',
   'check-development-sync.mjs',
   'check-sync.mjs',

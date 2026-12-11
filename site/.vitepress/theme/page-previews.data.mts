@@ -2,6 +2,7 @@ import {createContentLoader} from 'vitepress';
 import {fileURLToPath} from 'node:url';
 import {cachedGitLog} from '../content/git-history.ts';
 import {cachedBuild} from '../content/build-cache.ts';
+import {displayTitle} from '../shared/article-order';
 import {topicFor} from '../shared/topics';
 
 export interface Preview {
@@ -123,7 +124,9 @@ const loader = createContentLoader('notes/**/*.md', {
             .replace(/\.html$/, '') + '.md';
         return {
           url: page.url,
-          title: page.frontmatter.title || heading || fallbackTitle,
+          title: displayTitle(
+            String(page.frontmatter.title || heading || fallbackTitle),
+          ),
           summary,
           minutes: Math.max(1, Math.ceil(count / 350)),
           topic: topicFor(page.url)?.id || '',

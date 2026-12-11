@@ -8,6 +8,7 @@ import {groupSidebarArticles} from '../.vitepress/content/sidebar-groups.ts';
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-sidebar-'));
 try {
   for (const file of [
+    'vue/README.md',
     'vue/1.First.md',
     'vue/10.Tenth.md',
     'vue/2.Second.md',
@@ -44,6 +45,11 @@ try {
     }),
   );
   articles.push({
+    text: '开篇',
+    source: '前端/vue/README',
+    link: '/notes/前端/vue/README',
+  });
+  articles.push({
     text: 'react',
     source: '前端/react/README',
     link: '/notes/前端/react/README',
@@ -60,9 +66,9 @@ try {
   );
   assert.deepEqual(
     groups[1].items.map((item) => item.text),
-    ['1.First', '2.Second', '10.Tenth', 'Alpha', 'Zebra'],
+    ['开篇词', 'First', 'Second', 'Tenth', 'Alpha', 'Zebra'],
   );
-  assert.equal(groups[0].items[0].text, '概览');
+  assert.equal(groups[0].items[0].text, '开篇词');
 } finally {
   if (
     !path

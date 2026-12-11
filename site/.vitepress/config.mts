@@ -1,3 +1,5 @@
+import {topics} from './shared/topics';
+import {displayTitle} from './shared/article-order';
 import {siteConfig} from './shared/site-config';
 import {defineConfig} from 'vitepress';
 import {createNavigation} from './sidebar';
@@ -14,6 +16,13 @@ const {sidebar, topicNavigation} = createNavigation(
 );
 
 export default defineConfig({
+  transformPageData(page) {
+    const topic = topics.find(
+      (entry) => page.relativePath === `topics/${entry.id}.md`,
+    );
+    page.title = topic?.title || displayTitle(page.title);
+    if (page.frontmatter.title) page.frontmatter.title = page.title;
+  },
   lang: 'zh-CN',
   appearance: 'force-dark',
   title: 'CS Lab',

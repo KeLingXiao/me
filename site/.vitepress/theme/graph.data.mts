@@ -1,6 +1,7 @@
 import {createConstellation} from './features/graph/constellation-layout';
 import {createContentLoader} from 'vitepress';
 import {normalizePage} from '../shared/links';
+import {displayTitle} from '../shared/article-order';
 import {topicFor} from '../shared/topics';
 import {roadmaps} from './roadmaps';
 import {withoutBase} from '../shared/site-config';
@@ -31,10 +32,11 @@ export default createContentLoader('notes/**/*.md', {
       .map((p) => ({
         id: normalizePage(p.url),
         url: p.url,
-        title:
+        title: displayTitle(
           p.frontmatter.title ||
-          p.src?.match(/^#\s+(.+)$/m)?.[1] ||
-          decodeURIComponent(p.url.split('/').pop() || ''),
+            p.src?.match(/^#\s+(.+)$/m)?.[1] ||
+            decodeURIComponent(p.url.split('/').pop() || ''),
+        ),
         group: topicFor(p.url)!.title,
         topic: topicFor(p.url)!.id,
       }));

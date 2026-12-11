@@ -10,36 +10,41 @@ export const topics = [
   },
   {
     id: 'fundamentals',
-    title: '计算机基础',
+    title: '计算机网络',
     symbol: '#',
-    description: '从网络协议开始，理解程序背后的运行机制。',
+    description: '理解网络分层、传输协议与实时通信。',
     detail: 'HTTP · TCP/IP · 网络通信',
-    roots: [
-      '计算机基础/计算机网络/',
-      '计算机基础/操作系统/',
-      '计算机基础/计算机组成/',
-    ],
+    roots: ['计算机基础/计算机网络/', '工程能力/项目实践/Websocket/'],
   },
   {
     id: 'frontend',
     title: '前端开发',
     symbol: '</>',
     description: '从页面与组件，到框架原理和工程化。',
-    detail: 'JavaScript · TypeScript · Node.js · CSS · Vue · React',
-    roots: [
-      '开发技术/前端/',
-      '编程语言/JavaScript/',
-      '编程语言/TypeScript/',
-      '开发技术/Node.js/',
-    ],
+    detail: 'JavaScript · TypeScript · CSS · Vue · React',
+    roots: ['开发技术/前端/', '编程语言/JavaScript/', '编程语言/TypeScript/'],
   },
   {
     id: 'backend',
-    title: '后端与架构',
+    title: '后端开发',
     symbol: 'DB',
     description: '建立数据存储、服务与系统设计的基础。',
     detail: '数据库 · MySQL · 服务端基础',
-    roots: ['开发技术/数据库/', '开发技术/后端/'],
+    roots: [
+      '开发技术/Node.js/',
+      '开发技术/数据库/',
+      '开发技术/后端/',
+      '工程能力/项目实践/身份与权限/',
+      '工程能力/项目实践/分库&分表/',
+    ],
+  },
+  {
+    id: 'engineering',
+    title: '软件工程与架构',
+    symbol: '+',
+    description: '把知识带进项目，写出可靠、易维护的代码。',
+    detail: '设计模式 · 系统设计 · 项目实践 · 部署交付',
+    roots: ['工程能力/'],
   },
   {
     id: 'ai',
@@ -48,14 +53,6 @@ export const topics = [
     description: '从模型调用到工具、检索增强与 Agent 实践。',
     detail: 'LLM · Tool / MCP · RAG · Memory',
     roots: ['AI应用/'],
-  },
-  {
-    id: 'engineering',
-    title: '工程实践',
-    symbol: '+',
-    description: '把知识带进项目，写出可靠、易维护的代码。',
-    detail: '设计模式 · Docker · 代码质量 · 项目实践',
-    roots: ['工程能力/'],
   },
 ] as const;
 
@@ -66,9 +63,10 @@ export function topicFor(url: string) {
       .replace(/^\/me\//, '/')
       .replace(/^\/notes\//, '');
   } catch {}
-  return topics.find((topic) =>
-    topic.roots.some((root) => source.startsWith(root)),
-  );
+  return topics
+    .flatMap((topic) => topic.roots.map((root) => ({topic, root})))
+    .filter(({root}) => source.startsWith(root))
+    .sort((a, b) => b.root.length - a.root.length)[0]?.topic;
 }
 
 export const topicUrl = (id: string) => `/topics/${id}`;

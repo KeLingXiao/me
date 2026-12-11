@@ -2,6 +2,9 @@ import type {DefaultTheme} from 'vitepress';
 import {topics as knowledgeTopics, topicUrl} from './shared/topics';
 import {groupSidebarArticles, visibleInMenu} from './content/sidebar-groups';
 
+import {groupTopicArticles} from './shared/topic-sections';
+import {topicFor} from './shared/topics';
+
 export function createNavigation(repositoryMenu: DefaultTheme.SidebarItem[]) {
   type Item = DefaultTheme.SidebarItem;
   type Article = {text: string; link: string; source: string};
@@ -67,10 +70,21 @@ export function createNavigation(repositoryMenu: DefaultTheme.SidebarItem[]) {
   });
   const sidebar: DefaultTheme.Sidebar = {'/': overview};
   for (const topic of topics) {
-    const selected = articles.filter((article) =>
-      topic.roots.some((root) => article.source.startsWith(root)),
+    const selected = articles.filter(
+      (article) => topicFor('/notes/' + article.source)?.id === topic.id,
     );
-    const sections = groupSidebarArticles(selected);
+    const sections: Item[] = groupTopicArticles(topic.id, selected).map(
+      (section) => {
+        const groups = groupSidebarArticles(
+          section.groups.flatMap((group) => group.articles),
+        );
+        return {
+          text: section.title,
+          collapsed: false,
+          items: groups.length === 1 ? groups[0].items : groups,
+        };
+      },
+    );
     const menu: Item[] = [
       navigation(),
       {text: topic.title, items: [{text: '主题概览', link: topic.home}]},

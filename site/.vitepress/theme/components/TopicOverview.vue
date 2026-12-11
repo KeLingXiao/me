@@ -5,6 +5,8 @@ import {topics} from '../../shared/topics';
 import {data} from '../page-previews.data.mts';
 import {loadLearning, useLearning} from '../features/reader/learning';
 import ArticleList from './ArticleList.vue';
+import {articleSource, displayTitle} from '../../shared/article-order';
+import {groupTopicArticles} from '../../shared/topic-sections';
 const props = defineProps<{topic: string}>();
 const current = computed(() => topics.find((t) => t.id === props.topic));
 const query = ref(''),
@@ -21,6 +23,15 @@ const articles = computed(() =>
           : filter.value === 'new'
             ? !entry(a.url)
             : entry(a.url)?.status === filter.value)),
+  ),
+);
+const sections = computed(() =>
+  groupTopicArticles(
+    props.topic,
+    articles.value.map((article) => ({
+      ...article,
+      source: articleSource(article.url),
+    })),
   ),
 );
 onMounted(loadLearning);
@@ -52,7 +63,19 @@ onMounted(loadLearning);
         </select></label
       ><span class="muted" role="status">{{ articles.length }} 篇</span>
     </div>
-    <ArticleList :articles="articles" />
+    <section
+      v-for="section in sections"
+      :key="section.title"
+      class="topic-section"
+    >
+      <h2>{{ section.title }}</h2>
+      <div v-for="group in section.groups" :key="group.directory">
+        <h3 v-if="section.groups.length > 1">
+          {{ displayTitle(group.directory.split('/').at(-1) || '') }}
+        </h3>
+        <ArticleList :articles="group.articles" />
+      </div>
+    </section>
     <div v-if="!articles.length" class="empty-state">
       <h2>没有符合条件的文章</h2>
       <p>试试其他关键词，或切换学习状态。</p>
@@ -68,3 +91,18 @@ onMounted(loadLearning);
     </div>
   </main>
 </template>
+
+<style scoped>
+.topic-section {
+  margin-top: 32px;
+}
+.topic-section > h2 {
+  font-size: 20px;
+  margin-bottom: 12px;
+}
+.topic-section h3 {
+  font-size: 15px;
+  margin: 20px 0 8px;
+  color: var(--vp-c-text-2);
+}
+</style>

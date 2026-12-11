@@ -32,6 +32,7 @@ const checks = [
   'check-home-initialization.mjs',
   'check-diagrams.mjs',
   'check-sidebar.mjs',
+  'check-topic-navigation.mjs',
 ];
 let failed = false;
 for (const check of checks) {

@@ -1,7 +1,17 @@
 <script setup lang="ts">
-import {computed, ref, onMounted, onUnmounted, watch, nextTick} from 'vue';
+import {
+  computed,
+  ref,
+  onMounted,
+  onUnmounted,
+  watch,
+  nextTick,
+  defineAsyncComponent,
+} from 'vue';
 import {useRoute, useData} from 'vitepress';
-import HighlightedEditor from './HighlightedEditor.vue';
+const HighlightedEditor = defineAsyncComponent(
+  () => import('./HighlightedEditor.vue'),
+);
 import {codeReferenceFromUrl} from '../../../shared/links';
 import {loadCode} from '../../payload-client';
 import {fileName} from '../../../shared/file-path';

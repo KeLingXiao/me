@@ -1043,3 +1043,9 @@ html:hover,
     transition: none;
   }
 }
+
+/* Syntax and line numbers are generated at build time; skip offscreen painting. */
+.vp-doc div[class*='language-'] pre {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 280px;
+}

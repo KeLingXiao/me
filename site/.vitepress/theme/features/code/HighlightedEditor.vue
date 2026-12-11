@@ -43,7 +43,15 @@ function scheduleHighlight() {
   highlightRequest?.abort();
   clearTimeout(highlightTimer);
   highlighted.value = '';
-  if (visible) highlightTimer = setTimeout(highlight, 120);
+  if (visible)
+    highlightTimer = setTimeout(
+      highlight,
+      props.modelValue.length > 100_000
+        ? 500
+        : props.modelValue.length > 20_000
+          ? 250
+          : 120,
+    );
 }
 async function highlight() {
   const current = ++serial;

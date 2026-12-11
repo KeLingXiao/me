@@ -3,6 +3,7 @@ import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 
 const checks = [
+  'check-graph-performance.mjs',
   'check-date-time.mjs',
   'check-feature-state.mjs',
   'check-payload-cache.mjs',

@@ -15,6 +15,14 @@ export function useReadingProgress(
   let lastPosition = 0;
   let lastHeading = '';
   let scrollFrame = 0;
+  let measureFrame = 0;
+  function scheduleMeasure() {
+    if (!measureFrame)
+      measureFrame = requestAnimationFrame(() => {
+        measureFrame = 0;
+        measureReading();
+      });
+  }
   let headingPositions: {top: number; title: string}[] = [];
   let contentBottom = 0;
   let contentObserver: ResizeObserver | undefined;
@@ -114,7 +122,7 @@ export function useReadingProgress(
     measureReading();
     const content = document.querySelector('.VPDoc .content-container');
     if (content) {
-      contentObserver = new ResizeObserver(measureReading);
+      contentObserver = new ResizeObserver(scheduleMeasure);
       contentObserver.observe(content);
     }
   }
@@ -125,7 +133,7 @@ export function useReadingProgress(
     trackPage();
     window.addEventListener('pagehide', savePosition);
     window.addEventListener('scroll', scheduleScroll, {passive: true});
-    window.addEventListener('resize', measureReading);
+    window.addEventListener('resize', scheduleMeasure);
   });
   watch(
     () => route.path,
@@ -139,12 +147,13 @@ export function useReadingProgress(
   onUnmounted(() => {
     ready = false;
     cancelAnimationFrame(scrollFrame);
+    cancelAnimationFrame(measureFrame);
     contentObserver?.disconnect();
     clearTimeout(positionTimer);
     savePosition();
     window.removeEventListener('pagehide', savePosition);
     window.removeEventListener('scroll', scheduleScroll);
-    window.removeEventListener('resize', measureReading);
+    window.removeEventListener('resize', scheduleMeasure);
   });
   return {progress, resume, continueReading, startReading, measureReading};
 }

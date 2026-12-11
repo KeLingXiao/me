@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {nextTick, onMounted, onUnmounted, ref, watch} from 'vue';
 import {useRoute} from 'vitepress';
+import {WorkerTaskClient} from '../../worker-client';
 import {createTextIndex, findOffset} from './search-index';
 
 const route = useRoute();
@@ -11,10 +12,18 @@ const current = ref(0);
 const field = ref<HTMLInputElement>();
 const trigger = ref<HTMLButtonElement>();
 let ranges: Range[] = [];
+const searchWorker = new WorkerTaskClient(
+  () =>
+    new Worker(new URL('../code/workers/search.worker.ts', import.meta.url), {
+      type: 'module',
+    }),
+);
+let searchVersion = 0;
 let index: ReturnType<typeof createTextIndex> | undefined;
 let indexedArticle: Element | null = null;
 let observer: MutationObserver | undefined;
 function invalidate() {
+  ++searchVersion;
   index = undefined;
 }
 
@@ -22,6 +31,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 const registry = () =>
   (CSS as typeof CSS & {highlights?: Map<string, unknown>}).highlights;
 function clear() {
+  ++searchVersion;
   if (typeof CSS !== 'undefined') {
     registry()?.delete('article-find');
     registry()?.delete('article-current');
@@ -66,8 +76,9 @@ function jump(delta: number) {
   const node = range.startContainer.parentElement;
   node?.scrollIntoView({block: 'center', behavior: 'instant'});
 }
-function search() {
+async function search() {
   clear();
+  const version = searchVersion;
   const keyword = query.value.trim();
   const article = document.querySelector('.VPDoc .vp-doc');
   if (!keyword || !article || !open.value) return;
@@ -90,9 +101,26 @@ function search() {
     keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
     'gi',
   );
-  for (const match of text.matchAll(pattern)) {
-    const start = match.index!;
-    const end = start + match[0].length;
+  const localMatches = () => {
+    const matches: number[][] = [];
+    for (const match of text.matchAll(pattern)) {
+      matches.push([match.index!, match.index! + match[0].length]);
+      if (matches.length === 500) break;
+    }
+    return matches;
+  };
+  let offsets: number[][];
+  try {
+    offsets =
+      text.length > 50_000
+        ? JSON.parse(await searchWorker.request({text, keyword}))
+        : localMatches();
+  } catch {
+    if (version !== searchVersion) return;
+    offsets = localMatches();
+  }
+  if (version !== searchVersion || !open.value) return;
+  for (const [start, end] of offsets) {
     const first = findOffset(nodes, start);
     const last = findOffset(nodes, end, true);
     if (!first || !last) continue;
@@ -137,6 +165,7 @@ watch(
 onMounted(() => window.addEventListener('keydown', keyboard));
 onUnmounted(() => {
   observer?.disconnect();
+  searchWorker.dispose();
   clearTimeout(timer);
   clear();
   window.removeEventListener('keydown', keyboard);

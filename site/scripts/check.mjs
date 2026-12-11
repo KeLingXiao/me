@@ -4,6 +4,7 @@ import path from 'node:path';
 
 const checks = [
   'check-graph-performance.mjs',
+  'check-search-index.mjs',
   'check-date-time.mjs',
   'check-feature-state.mjs',
   'check-payload-cache.mjs',

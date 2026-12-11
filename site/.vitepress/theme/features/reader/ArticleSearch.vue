@@ -19,7 +19,7 @@ const searchWorker = new WorkerTaskClient(
     }),
 );
 let searchVersion = 0;
-let index: ReturnType<typeof createTextIndex> | undefined;
+let index: Awaited<ReturnType<typeof createTextIndex>> | undefined;
 let indexedArticle: Element | null = null;
 let observer: MutationObserver | undefined;
 function invalidate() {
@@ -95,7 +95,14 @@ async function search() {
       attributeFilter: ['class', 'hidden', 'open', 'style'],
     });
   }
-  index ??= createTextIndex(article);
+  if (!index) {
+    const built = await createTextIndex(
+      article,
+      () => version === searchVersion && open.value,
+    );
+    if (!built || version !== searchVersion || !open.value) return;
+    index = built;
+  }
   const {nodes, text} = index;
   const pattern = new RegExp(
     keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
@@ -147,6 +154,7 @@ function keyboard(event: KeyboardEvent) {
   }
 }
 watch(query, () => {
+  ++searchVersion;
   clearTimeout(timer);
   timer = setTimeout(search, 120);
 });

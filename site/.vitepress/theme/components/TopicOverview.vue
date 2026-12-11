@@ -6,7 +6,7 @@ import {data} from '../page-previews.data.mts';
 import {loadLearning, useLearning} from '../features/reader/learning';
 import ArticleList from './ArticleList.vue';
 const props = defineProps<{topic: string}>();
-const current = computed(() => topics.find((t) => t.id === props.topic)!);
+const current = computed(() => topics.find((t) => t.id === props.topic));
 const query = ref(''),
   filter = ref('all');
 const {entry, bookmarked} = useLearning();
@@ -26,7 +26,7 @@ const articles = computed(() =>
 onMounted(loadLearning);
 </script>
 <template>
-  <main class="learning-page topic-overview">
+  <main v-if="current" class="learning-page topic-overview">
     <nav class="learning-breadcrumb" aria-label="面包屑">
       <a :href="withBase('/')">首页</a><span>/</span
       ><span>{{ current.title }}</span>

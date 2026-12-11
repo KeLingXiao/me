@@ -16,6 +16,7 @@ const excluded = new Set([
   'site',
   'node_modules',
   'TASK.md',
+  'AGENTS.md',
 ]);
 
 const cleanTitle = (name: string) => name.replace(/^\d+[.、_\s-]*/, '');

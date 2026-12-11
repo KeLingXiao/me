@@ -1,4 +1,5 @@
 let sequence = 0;
+const cache = new Map<string, Promise<{svg: string}>>();
 let pending: Promise<unknown> = Promise.resolve();
 
 export type DiagramStyle = 'modern' | 'classic' | 'sketch';
@@ -24,6 +25,15 @@ export function renderMermaid(
   look: DiagramStyle,
   palette: ReturnType<typeof diagramPalette>,
 ) {
+  const key = JSON.stringify([source, dark, look, palette]);
+  const cached = cache.get(key);
+  if (cached)
+    return cached.then((result) => ({
+      svg: result.svg.replace(
+        /site-mermaid-\d+/g,
+        `site-mermaid-${++sequence}`,
+      ),
+    }));
   const result = pending.then(async () => {
     const {default: mermaid} = await import('mermaid');
     mermaid.initialize({
@@ -86,6 +96,11 @@ export function renderMermaid(
     } finally {
       container.remove();
     }
+  });
+  cache.set(key, result);
+  if (cache.size > 32) cache.delete(cache.keys().next().value!);
+  void result.catch(() => {
+    if (cache.get(key) === result) cache.delete(key);
   });
   pending = result.catch(() => {});
   return result;

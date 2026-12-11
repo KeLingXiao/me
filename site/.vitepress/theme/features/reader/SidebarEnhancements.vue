@@ -10,6 +10,14 @@ let collapsed: Record<string, boolean> = {};
 let observer: MutationObserver | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let dragging = false;
+let widthFrame = 0;
+let pendingWidth: number | undefined;
+function flushWidth() {
+  cancelAnimationFrame(widthFrame);
+  widthFrame = 0;
+  if (pendingWidth !== undefined) changeWidth(pendingWidth);
+  pendingWidth = undefined;
+}
 const groupName = (el: Element) =>
   el.querySelector(':scope > .item')?.textContent?.trim() || '';
 function save() {
@@ -21,17 +29,22 @@ function save() {
   } catch {}
 }
 function changeWidth(value: number) {
-  width.value = Math.max(240, Math.min(340, value));
+  const next = Math.max(240, Math.min(340, value));
+  if (next === width.value) return;
+  width.value = next;
   document.documentElement.style.setProperty(
     '--vp-sidebar-width',
     `${width.value}px`,
   );
 }
 function move(event: PointerEvent) {
-  if (dragging) changeWidth(event.clientX);
+  if (!dragging) return;
+  pendingWidth = event.clientX;
+  if (!widthFrame) widthFrame = requestAnimationFrame(flushWidth);
 }
 function stop() {
   if (dragging) {
+    flushWidth();
     dragging = false;
     document.body.classList.remove('resizing-sidebar');
     save();

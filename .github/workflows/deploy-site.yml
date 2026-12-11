@@ -46,6 +46,15 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check TypeScript and Vue types
+        run: pnpm typecheck
+
+      - name: Check formatting
+        run: pnpm format:check
+
+      - name: Check site functionality
+        run: pnpm docs:check
+
       - name: Restore optimized image cache
         uses: actions/cache@v4
         with:
@@ -67,15 +76,6 @@ jobs:
         env:
           NODE_ENV: production
         run: pnpm docs:build
-
-      - name: Check TypeScript and Vue types
-        run: pnpm typecheck
-
-      - name: Check formatting
-        run: pnpm format:check
-
-      - name: Check site functionality
-        run: pnpm docs:check
 
       - name: Verify Pages paths
         run: pnpm docs:verify

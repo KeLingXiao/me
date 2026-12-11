@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import {workerIdleMilliseconds} from '../.vitepress/theme/worker-client.ts';
 import {getEventListeners} from 'node:events';
 import {loadTypeScript} from './helpers/typescript.mjs';
 
-function fixture({factoryError, postMessage} = {}) {
+function fixture({factoryError, postMessage, idleMilliseconds = 5} = {}) {
   const timers = new Map(),
     workers = [];
   let timerId = 0;
@@ -37,11 +38,11 @@ function fixture({factoryError, postMessage} = {}) {
     };
     workers.push(worker);
     return worker;
-  }, 5);
+  }, idleMilliseconds);
   function retire() {
     assert.equal(timers.size, 1);
     const [id, timer] = [...timers][0];
-    assert.equal(timer.delay, 5);
+    assert.equal(timer.delay, idleMilliseconds);
     timers.delete(id);
     timer.callback();
   }
@@ -194,4 +195,28 @@ assert.equal(unused.workers.length, 0);
 
 console.log(
   'PASS: lazy worker ownership, concurrent replies, cancellation, error recovery, idle retirement, disposal and instance isolation',
+);
+
+assert.deepEqual(workerIdleMilliseconds, {
+  highlight: 120_000,
+  compile: 180_000,
+  search: 30_000,
+});
+for (const idleMilliseconds of Object.values(workerIdleMilliseconds)) {
+  const engine = fixture({idleMilliseconds});
+  const result = engine.client.request('first');
+  reply(engine.workers[0], engine.workers[0].sent[0].id, 'first');
+  await result;
+  assert.equal([...engine.timers.values()][0].delay, idleMilliseconds);
+  const reused = engine.client.request('after pause');
+  assert.equal(engine.workers.length, 1);
+  assert.equal(engine.timers.size, 0, 'resumed work clears policy timer');
+  reply(engine.workers[0], engine.workers[0].sent.at(-1).id, 'reused');
+  await reused;
+  engine.retire();
+  assert.equal(engine.workers[0].terminated, 1);
+  engine.client.dispose();
+}
+console.log(
+  'PASS: per-feature idle policies retain engines until configured retirement and cancel timers on reuse',
 );

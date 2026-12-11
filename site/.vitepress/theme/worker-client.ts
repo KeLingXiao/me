@@ -1,3 +1,10 @@
+// Keep expensive engines warm across short pauses; search stays inexpensive to retire.
+export const workerIdleMilliseconds = {
+  highlight: 120_000,
+  compile: 180_000,
+  search: 30_000,
+} as const;
+
 type WorkerReply = {id: number} & (
   {result: string; error?: never} | {error: string; result?: never}
 );

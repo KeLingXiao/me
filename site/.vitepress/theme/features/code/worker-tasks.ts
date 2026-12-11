@@ -1,15 +1,17 @@
-import {WorkerTaskClient} from '../../worker-client';
+import {WorkerTaskClient, workerIdleMilliseconds} from '../../worker-client';
 const highlighting = new WorkerTaskClient(
   () =>
     new Worker(new URL('./workers/highlight.worker.ts', import.meta.url), {
       type: 'module',
     }),
+  workerIdleMilliseconds.highlight,
 );
 const compilation = new WorkerTaskClient(
   () =>
     new Worker(new URL('./workers/compile.worker.ts', import.meta.url), {
       type: 'module',
     }),
+  workerIdleMilliseconds.compile,
 );
 
 export const highlightCode = highlighting.request;

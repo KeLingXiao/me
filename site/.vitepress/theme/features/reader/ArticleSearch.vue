@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {nextTick, onMounted, onUnmounted, ref, watch} from 'vue';
 import {useRoute} from 'vitepress';
-import {WorkerTaskClient} from '../../worker-client';
+import {WorkerTaskClient, workerIdleMilliseconds} from '../../worker-client';
 import {createTextIndex, findOffset} from './search-index';
 
 const route = useRoute();
@@ -17,6 +17,7 @@ const searchWorker = new WorkerTaskClient(
     new Worker(new URL('../code/workers/search.worker.ts', import.meta.url), {
       type: 'module',
     }),
+  workerIdleMilliseconds.search,
 );
 let searchVersion = 0;
 let index: Awaited<ReturnType<typeof createTextIndex>> | undefined;

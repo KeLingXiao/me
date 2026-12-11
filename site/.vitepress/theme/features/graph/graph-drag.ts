@@ -29,8 +29,23 @@ export function createDragSimulation(nodes: LayoutNode[], edges: GraphEdge[]) {
         forces.get(b.id)!.x -= ax;
         forces.get(b.id)!.y -= ay;
       }
-      for (let i = 0; i < nodes.length; i++)
-        for (let j = i + 1; j < nodes.length; j++) {
+      const cells = new Map<string, number[]>();
+      nodes.forEach((node, index) => {
+        const key = `${Math.floor(node.x / 75)},${Math.floor(node.y / 75)}`;
+        const cell = cells.get(key);
+        if (cell) cell.push(index);
+        else cells.set(key, [index]);
+      });
+      for (let i = 0; i < nodes.length; i++) {
+        const cx = Math.floor(nodes[i].x / 75),
+          cy = Math.floor(nodes[i].y / 75);
+        const nearby: number[] = [];
+        for (let x = cx - 1; x <= cx + 1; x++)
+          for (let y = cy - 1; y <= cy + 1; y++)
+            for (const j of cells.get(`${x},${y}`) || [])
+              if (j > i) nearby.push(j);
+        nearby.sort((a, b) => a - b);
+        for (const j of nearby) {
           const a = nodes[i],
             b = nodes[j],
             dx = b.x - a.x,
@@ -46,6 +61,7 @@ export function createDragSimulation(nodes: LayoutNode[], edges: GraphEdge[]) {
           forces.get(b.id)!.x += fx;
           forces.get(b.id)!.y += fy;
         }
+      }
       let movement = 0;
       for (const n of nodes) {
         if (n.id === pinned) {

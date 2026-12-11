@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import {computed, ref, reactive, onMounted, onUnmounted, watch} from 'vue';
+import {
+  computed,
+  ref,
+  reactive,
+  markRaw,
+  onUpdated,
+  onMounted,
+  onUnmounted,
+  watch,
+} from 'vue';
 import {withBase} from 'vitepress';
 import {data} from '../../graph.data.mts';
 import {gravityPositions, neighborhood} from './constellation-layout';
@@ -19,7 +28,7 @@ const scale = ref(1),
   offset = reactive({x: 0, y: 0}),
   svg = ref<SVGSVGElement>(),
   stage = ref<HTMLElement>();
-const nodes = reactive(data.nodes.map((node) => ({...node})));
+const nodes = markRaw(data.nodes.map((node) => ({...node})));
 
 type Node = (typeof nodes)[number];
 const lookup = new Map(nodes.map((n) => [n.id, n]));
@@ -123,6 +132,7 @@ function settleReducedSimulation() {
     } while (remaining > 0 && performance.now() < deadline);
     if (remaining > 0) settleTimer = setTimeout(chunk, 0);
     else finishSimulation();
+    paintPositions();
   };
   settleTimer = setTimeout(chunk, 0);
 }
@@ -190,6 +200,7 @@ function animate(now: number) {
       });
     }
   }
+  paintPositions();
   if (simulation || layoutTween || (!selected.value && !gravity.value))
     requestFrame();
   else lastFrame = 0;
@@ -205,6 +216,7 @@ function moveTo(positions: Map<string, {x: number; y: number}>) {
       const p = positions.get(n.id);
       if (p) Object.assign(n, p);
     });
+    paintPositions();
     return;
   }
   layoutTween = {
@@ -285,6 +297,7 @@ function reset() {
     Object.assign(n, original.get(n.id));
     baseline.set(n.id, {x: n.x, y: n.y});
   });
+  paintPositions();
   requestFrame();
 }
 function label(n: Node) {
@@ -344,6 +357,7 @@ function move(e: PointerEvent) {
     drag.node.x = Math.max(35, Math.min(965, drag.ox + dx / scale.value));
     drag.node.y = Math.max(35, Math.min(765, drag.oy + dy / scale.value));
     drag.node.vx = drag.node.vy = 0;
+    paintPositions();
     if (motion.value) requestFrame();
   } else {
     offset.x = drag.ox + dx;
@@ -374,7 +388,32 @@ function path(e: {from: string; to: string}) {
     b = lookup.get(e.to)!;
   return `M${a.x} ${a.y}L${b.x} ${b.y}`;
 }
+let nodeElements: SVGGElement[] = [];
+let edgeElements: SVGPathElement[] = [];
+function paintPositions() {
+  for (const element of nodeElements) {
+    const node = lookup.get(element.dataset.node!);
+    if (node)
+      element.setAttribute('transform', `translate(${node.x} ${node.y})`);
+  }
+  for (const element of edgeElements) {
+    const from = element.dataset.from,
+      to = element.dataset.to;
+    if (from && to) element.setAttribute('d', path({from, to}));
+  }
+}
+function collectElements() {
+  nodeElements = [
+    ...(svg.value?.querySelectorAll<SVGGElement>('[data-node]') || []),
+  ];
+  edgeElements = [
+    ...(svg.value?.querySelectorAll<SVGPathElement>('path[data-from]') || []),
+  ];
+  paintPositions();
+}
+onUpdated(collectElements);
 onMounted(() => {
+  collectElements();
   loadLearning();
   media = matchMedia('(prefers-reduced-motion: reduce)');
   syncMotion();
@@ -528,6 +567,8 @@ onUnmounted(() => {
                 v-for="e in visibleEdges"
                 :key="e.from + '|' + e.to"
                 :d="path(e)"
+                :data-from="e.from"
+                :data-to="e.to"
                 :class="{
                   connected: connected(e),
                   faded: selected && !connected(e),
@@ -540,6 +581,8 @@ onUnmounted(() => {
                 v-for="(e, i) in streams"
                 :key="e.from + '|' + e.to"
                 :d="path(e)"
+                :data-from="e.from"
+                :data-to="e.to"
                 pathLength="100"
                 :style="{
                   animationDuration: `${3 + (i % 4)}s`,

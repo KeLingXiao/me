@@ -99,3 +99,25 @@ for (const topic of topics)
 console.log(
   'PASS: 旧收藏迁移、阅读位置与掌握状态、数据往返与无效导入保护；所有学习路线与分类入口对应真实文章',
 );
+
+learning.toggleBookmark(source, 'HTTP');
+assert.equal(learning.bookmarked(source), false);
+learning.toggleBookmark(source, 'HTTP');
+assert.equal(learning.bookmarked(source), true);
+learning.importData({version: 1, entries: [], bookmarks: [], reviewed: []});
+assert.equal(
+  learning.entry(source),
+  undefined,
+  'import invalidates article index',
+);
+assert.equal(
+  learning.bookmarked(source),
+  false,
+  'import invalidates bookmark index',
+);
+learning.visit(source, 'HTTP');
+assert.equal(
+  learning.entry(source).title,
+  'HTTP',
+  'new visits update the index',
+);

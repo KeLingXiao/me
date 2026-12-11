@@ -17,6 +17,15 @@ export function createLearningStore(
 ) {
   const state = ref<LearningData>(emptyLearning());
   const loadStatus = ref<'unloaded' | 'loaded' | 'failed'>('unloaded');
+  const entriesByPath = computed(() => {
+    const index = new Map<string, LearningEntry>();
+    for (const item of state.value.entries)
+      if (!index.has(item.path)) index.set(item.path, item);
+    return index;
+  });
+  const bookmarkPaths = computed(
+    () => new Set(state.value.bookmarks.map((item) => item.path)),
+  );
   const pending = new Set<string>();
   const pendingCount = ref(0);
   let libraryPending = false;
@@ -72,7 +81,7 @@ export function createLearningStore(
   function retryStorage() {
     if (!load()) return false;
     for (const path of [...pending]) {
-      const item = state.value.entries.find((item) => item.path === path);
+      const item = entriesByPath.value.get(path);
       if (item) saveReading(item);
       else pending.delete(path);
     }
@@ -80,10 +89,9 @@ export function createLearningStore(
     updatePending();
     return storageAvailable.value;
   }
-  const entry = (path: string) =>
-    state.value.entries.find((e) => e.path === articlePath(path));
+  const entry = (path: string) => entriesByPath.value.get(articlePath(path));
   const bookmarked = (path: string) =>
-    state.value.bookmarks.some((e) => e.path === articlePath(path));
+    bookmarkPaths.value.has(articlePath(path));
   function visit(path: string, title: string) {
     path = articlePath(path);
     if (!validPath(path) || !load()) return;

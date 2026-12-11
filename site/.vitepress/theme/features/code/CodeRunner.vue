@@ -77,6 +77,21 @@ const undo = ref<{language: Language; code: string; input: string}>();
 let undoTimer: ReturnType<typeof setTimeout> | undefined;
 let draftKey = '';
 let loaded = false;
+let draftTimer: ReturnType<typeof setTimeout> | undefined;
+let draftDirty = false;
+function flushDraft() {
+  clearTimeout(draftTimer);
+  if (draftDirty) saveDraft();
+}
+function scheduleDraft() {
+  if (!loaded || testing.value) return;
+  draftDirty = true;
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(flushDraft, 400);
+}
+function hideDraft() {
+  if (document.hidden) flushDraft();
+}
 function saveDraft() {
   if (!loaded || testing.value) return;
   try {
@@ -84,6 +99,7 @@ function saveDraft() {
       draftKey,
       JSON.stringify({drafts: drafts.value, input: input.value}),
     );
+    draftDirty = false;
     draftNotice.value = '草稿已自动保存到当前浏览器';
   } catch {
     draftNotice.value = '草稿无法保存，请复制代码备份';
@@ -104,8 +120,11 @@ onMounted(() => {
     draftNotice.value = '无法读取本地草稿';
   }
   loaded = true;
+  document.addEventListener('visibilitychange', hideDraft);
+  window.addEventListener('pagehide', flushDraft);
 });
-watch([drafts, input], saveDraft, {deep: true, flush: 'sync'});
+watch([drafts, input], scheduleDraft, {deep: true, flush: 'sync'});
+watch(() => route.path, flushDraft, {flush: 'sync'});
 function undoReset() {
   if (!undo.value) return;
   drafts.value[undo.value.language] = undo.value.code;
@@ -121,6 +140,7 @@ async function copyCode() {
 }
 async function testAll() {
   if (running.value || testing.value) return;
+  flushDraft();
   testing.value = true;
   cancelled = false;
   results.value = [];
@@ -143,6 +163,7 @@ async function testAll() {
   } finally {
     input.value = original;
     testing.value = false;
+    if (draftDirty) scheduleDraft();
   }
 }
 function stop() {
@@ -182,7 +203,9 @@ watch(code, () => {
 });
 onUnmounted(() => {
   clearTimeout(undoTimer);
-  saveDraft();
+  flushDraft();
+  document.removeEventListener('visibilitychange', hideDraft);
+  window.removeEventListener('pagehide', flushDraft);
   cancelled = true;
   executor.cancel();
 });

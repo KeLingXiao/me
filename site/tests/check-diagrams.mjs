@@ -207,3 +207,22 @@ assert.equal(disconnected, true);
 console.log(
   'PASS: invisible rendering, cleanup/error recovery, scrollbar resize boundaries and manual zoom preservation',
 );
+
+const {createPathSampler} =
+  await import('../.vitepress/theme/features/diagrams/path-sampler.ts');
+let pathMeasurements = 0;
+const sample = createPathSampler(
+  {
+    getPointAtLength(length) {
+      pathMeasurements++;
+      return {x: length, y: length * 2};
+    },
+  },
+  300,
+);
+assert.equal(pathMeasurements, 0, 'inactive paths are not sampled');
+assert.deepEqual(sample(0.25), {x: 75, y: 150});
+const sampled = pathMeasurements;
+for (let i = 0; i <= 1000; i++) sample(i / 1000);
+assert.equal(pathMeasurements, sampled, 'animation frames reuse path samples');
+assert.deepEqual(sample(1), {x: 300, y: 600});

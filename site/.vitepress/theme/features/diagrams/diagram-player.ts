@@ -1,3 +1,4 @@
+import {createPathSampler} from './path-sampler';
 export interface DiagramPlayback {
   total: number;
   phase: string;
@@ -34,6 +35,7 @@ interface EdgeRecord {
   to?: NodeRecord;
   particles: {element: SVGCircleElement; reverse: boolean}[];
   length: number;
+  pointAt: ReturnType<typeof createPathSampler>;
   name: string;
   bidirectional: boolean;
   stream: boolean;
@@ -168,6 +170,7 @@ export function createDiagramPlayer(
       track,
       label,
       length,
+      pointAt: createPathSampler(track, length),
       name,
       layer,
       particles,
@@ -224,11 +227,10 @@ export function createDiagramPlayer(
     };
   };
   function emit(force = false) {
-    const state = snapshot();
-    const key = `${state.phase}:${hovered}:${selected}`;
+    const key = `${phase}:${hovered}:${selected}`;
     if (force || key !== lastEmission) {
       lastEmission = key;
-      publish(state);
+      publish(snapshot());
     }
   }
   function emphasize() {
@@ -258,12 +260,9 @@ export function createDiagramPlayer(
       ),
     );
   }
+  let shown = new Set<SVGCircleElement>();
   function paint() {
-    edges.forEach((edge) =>
-      edge.particles.forEach((particle) =>
-        particle.element.setAttribute('visibility', 'hidden'),
-      ),
-    );
+    const nextShown = new Set<SVGCircleElement>();
     const {index, local} = locate(),
       edge = playable[index];
     phase = !total ? 'Mermaid 图表' : time >= total ? '等待下一轮' : '';
@@ -282,16 +281,21 @@ export function createDiagramPlayer(
             edge.bidirectional || edge.stream ? timing.round : timing.travel;
           const progress = (local - start) / duration;
           if (progress < 0 || progress >= 1 || reduced.matches) continue;
-          const point = edge.track.getPointAtLength(
-            edge.length * (particle.reverse ? 1 - progress : progress),
+          const point = edge.pointAt(
+            particle.reverse ? 1 - progress : progress,
           );
           particle.element.setAttribute('cx', String(point.x));
           particle.element.setAttribute('cy', String(point.y));
-          particle.element.setAttribute('visibility', 'visible');
+          nextShown.add(particle.element);
+          if (!shown.has(particle.element))
+            particle.element.setAttribute('visibility', 'visible');
           phase = `${edge.name || '连接'} · ${edge.stream ? `分片 ${packet + 1}/${count}` : particle.reverse ? '返回' : '发出'}`;
         }
       }
     }
+    for (const element of shown)
+      if (!nextShown.has(element)) element.setAttribute('visibility', 'hidden');
+    shown = nextShown;
   }
   function clock() {
     cancelAnimationFrame(frame);

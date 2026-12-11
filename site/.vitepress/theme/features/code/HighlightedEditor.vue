@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted, onUnmounted, ref, watch, nextTick} from 'vue';
+import {editorWindow, splitHighlightedLines} from './editor-window';
 import {highlightCode} from './worker-tasks';
 const props = defineProps<{
   modelValue: string;
@@ -8,7 +9,31 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{'update:modelValue': [value: string]; run: []}>();
 const lineCount = computed(() => props.modelValue.split('\n').length);
-const scrollTop = ref(0);
+const scrollTop = ref(0),
+  scrollLeft = ref(0),
+  viewportHeight = ref(340);
+const field = ref<HTMLTextAreaElement>();
+const windowed = computed(() =>
+  editorWindow(lineCount.value, scrollTop.value, viewportHeight.value),
+);
+const parsedHighlight = computed(() =>
+  splitHighlightedLines(highlighted.value),
+);
+const windowHtml = computed(() => {
+  const html = parsedHighlight.value;
+  return html
+    ? html.prefix +
+        html.lines.slice(windowed.value.start, windowed.value.end).join('\n') +
+        html.suffix
+    : '';
+});
+function measureViewport() {
+  if (!field.value) return;
+  scrollTop.value = field.value.scrollTop;
+  scrollLeft.value = field.value.scrollLeft;
+  viewportHeight.value = field.value.clientHeight;
+}
+let resize: ResizeObserver | undefined;
 async function keyboard(event: KeyboardEvent) {
   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
     event.preventDefault();
@@ -29,7 +54,6 @@ async function keyboard(event: KeyboardEvent) {
 }
 const highlighted = ref('');
 const warning = ref('');
-const layer = ref<HTMLElement>();
 let active = true;
 const channel = Math.random().toString(36).slice(2);
 let visible = false;
@@ -67,6 +91,8 @@ async function highlight() {
     if (!active || current !== serial) return;
     highlighted.value = html;
     warning.value = '';
+    await nextTick();
+    if (active) measureViewport();
   } catch (error) {
     if (
       !active ||
@@ -80,12 +106,15 @@ async function highlight() {
 function sync(event: Event) {
   const textarea = event.target as HTMLTextAreaElement;
   scrollTop.value = textarea.scrollTop;
-  if (layer.value) {
-    layer.value.scrollTop = textarea.scrollTop;
-    layer.value.scrollLeft = textarea.scrollLeft;
-  }
+  scrollLeft.value = textarea.scrollLeft;
+  viewportHeight.value = textarea.clientHeight;
 }
 onMounted(() => {
+  measureViewport();
+  if (typeof ResizeObserver !== 'undefined') {
+    resize = new ResizeObserver(measureViewport);
+    if (field.value) resize.observe(field.value);
+  }
   if (typeof IntersectionObserver === 'undefined') {
     visible = true;
     highlight();
@@ -111,6 +140,7 @@ watch(() => [props.modelValue, props.language], scheduleHighlight, {
 onUnmounted(() => {
   active = false;
   observer?.disconnect();
+  resize?.disconnect();
   highlightRequest?.abort();
   ++serial;
   clearTimeout(highlightTimer);
@@ -121,20 +151,23 @@ onUnmounted(() => {
   <div
     ref="editorRoot"
     class="highlight-editor"
-    :class="{'is-highlighted': highlighted}"
+    :class="{'is-highlighted': windowHtml}"
   >
     <div class="editor-gutter" aria-hidden="true">
-      <div :style="{transform: `translateY(-${scrollTop}px)`}">
-        <span v-for="line in lineCount" :key="line">{{ line }}</span>
+      <div :style="{transform: `translateY(${windowed.offset - scrollTop}px)`}">
+        <span v-for="line in windowed.numbers" :key="line">{{ line }}</span>
       </div>
     </div>
-    <div
-      ref="layer"
-      class="highlight-layer"
-      aria-hidden="true"
-      v-html="highlighted"
-    />
+    <div class="highlight-layer" aria-hidden="true" style="overflow: hidden">
+      <div
+        :style="{
+          transform: `translate(${-scrollLeft}px, ${windowed.offset - scrollTop}px)`,
+        }"
+        v-html="windowHtml"
+      />
+    </div>
     <textarea
+      ref="field"
       :value="modelValue"
       aria-label="代码编辑器"
       spellcheck="false"

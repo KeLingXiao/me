@@ -5,6 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import {parse} from 'vue/compiler-sfc';
 import ts from 'typescript';
+import * as editorWindow from '../.vitepress/theme/features/code/editor-window.ts';
 import {createAssetCopier} from '../.vitepress/content/asset-copier.ts';
 import {createGeneratedFiles} from '../.vitepress/content/generated-files.ts';
 
@@ -68,8 +69,10 @@ const sandbox = {
   },
   clearTimeout: (id) => timers.delete(id),
   require(name) {
+    if (name === './editor-window') return editorWindow;
     if (name === 'vue')
       return {
+        nextTick: () => Promise.resolve(),
         ref: (value) => ({value: value ?? {}}),
         computed: (fn) => ({
           get value() {
@@ -127,3 +130,23 @@ assert.equal(timers.size, 0, 'unmount cancels pending work');
 console.log(
   'PASS: binary cache hits/invalidation and editor highlight debounce/cleanup',
 );
+
+const {codeToHtml} = await import('shiki');
+const longCode = Array.from(
+  {length: 10000},
+  (_, i) => `const value${i} = ${i};`,
+).join('\n');
+const rendered = await codeToHtml(longCode, {
+  lang: 'typescript',
+  theme: 'github-dark',
+});
+const split = editorWindow.splitHighlightedLines(rendered);
+assert.equal(split.lines.length, 10000);
+for (const top of [0, 24000, 239688]) {
+  const visible = editorWindow.editorWindow(10000, top, 340);
+  assert.ok(visible.numbers.length <= 32);
+  assert.equal(visible.offset, visible.start * 24);
+  assert.ok(visible.start <= Math.floor(top / 24));
+  assert.ok(visible.end >= Math.min(10000, Math.ceil((top + 340 - 12) / 24)));
+}
+assert.equal(editorWindow.splitHighlightedLines('plain text'), undefined);

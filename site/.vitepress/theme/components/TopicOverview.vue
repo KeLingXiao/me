@@ -2,6 +2,7 @@
 import {computed, ref, onMounted} from 'vue';
 import {withBase} from 'vitepress';
 import {topics} from '../../shared/topics';
+import {getArticleIndex} from '../article-index';
 import {data} from '../page-previews.data.mts';
 import {loadLearning, useLearning} from '../features/reader/learning';
 import ArticleList from './ArticleList.vue';
@@ -12,7 +13,8 @@ const current = computed(() => topics.find((t) => t.id === props.topic));
 const query = ref(''),
   filter = ref('all');
 const {entry, bookmarked} = useLearning();
-const all = computed(() => data.filter((a) => a.topic === props.topic));
+const articlesByPath = getArticleIndex(data);
+const all = computed(() => articlesByPath.byTopic.get(props.topic) || []);
 const articles = computed(() =>
   all.value.filter(
     (a) =>

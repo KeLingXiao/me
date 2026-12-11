@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
+import {getArticleIndex} from '../.vitepress/theme/article-index.ts';
 
 const source = fs.readFileSync(
   new URL('../.vitepress/theme/features/graph/graph-drag.ts', import.meta.url),
@@ -135,6 +136,7 @@ const graph = {
     if (name === '../reader/learning')
       return {useLearning: () => ({entry() {}})};
     if (name === '../../../shared/topics') return {topics: []};
+    if (name === '../../article-index') return {getArticleIndex};
     if (name === '../../page-previews.data.mts') return {data: []};
     return {};
   },

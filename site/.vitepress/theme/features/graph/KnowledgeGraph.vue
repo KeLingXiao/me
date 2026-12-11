@@ -6,6 +6,7 @@ import {gravityPositions, neighborhood} from './constellation-layout';
 import GraphTopicSelect from './GraphTopicSelect.vue';
 import {createDragSimulation} from './graph-drag';
 import {topics} from '../../../shared/topics';
+import {getArticleIndex} from '../../article-index';
 import {data as articles} from '../../page-previews.data.mts';
 import {useLearning, loadLearning} from '../reader/learning';
 const {entry} = useLearning();
@@ -48,8 +49,9 @@ const rings = computed(() => neighborhood(selected.value, data.edges));
 const related = computed(() =>
   nodes.filter((n) => rings.value.first.has(n.id)),
 );
+const articlesByPath = getArticleIndex(articles);
 const details = computed(() =>
-  articles.find((a) => a.url === active.value?.url),
+  active.value ? articlesByPath.get(active.value.url) : undefined,
 );
 const visibleNodes = computed(() =>
   nodes.filter(

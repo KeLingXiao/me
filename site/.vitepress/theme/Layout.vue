@@ -17,9 +17,10 @@ import {
   watch,
   defineAsyncComponent,
 } from 'vue';
+import {getArticleIndex} from './article-index';
 import {data as articles} from './article-meta.data.mts';
 import {topicFor, topicUrl} from '../shared/topics';
-import {articlePath, useLearning} from './features/reader/learning';
+import {useLearning} from './features/reader/learning';
 import SidebarEnhancements from './features/reader/SidebarEnhancements.vue';
 import CodeBlockTools from './features/code/CodeBlockTools.vue';
 import {useAppearanceTransition} from './features/reader/appearance';
@@ -55,11 +56,11 @@ const sidebarCollapsed = ref(false);
 const learning = useLearning();
 const bookmarks = computed(() => learning.state.value.bookmarks);
 
-const article = computed(() =>
-  articles.find(
-    (a) => a.topic && articlePath(a.url) === articlePath(route.path),
-  ),
-);
+const articlesByPath = getArticleIndex(articles);
+const article = computed(() => {
+  const entry = articlesByPath.get(route.path);
+  return entry?.topic ? entry : undefined;
+});
 const topic = computed(() => topicFor(route.path));
 const saved = computed(() => learning.bookmarked(route.path));
 const mastered = computed(() => learning.entry(route.path)?.status === 'done');

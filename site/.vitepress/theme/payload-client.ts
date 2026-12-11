@@ -1,5 +1,5 @@
 import {withBase} from 'vitepress';
-import {normalizePage} from '../shared/links';
+import {getPathLookup} from './article-index';
 import type {Preview} from './page-previews.data.mts';
 import type {CodeSource} from '../shared/code-source';
 import {createPayloadCache} from './payload-cache';
@@ -8,9 +8,7 @@ const load = createPayloadCache((url, options) =>
 );
 export async function loadPreview(url: string) {
   const {data} = await import('./preview-index.data.mts');
-  const file = Object.entries(data).find(
-    ([key]) => normalizePage(key) === normalizePage(url),
-  )?.[1];
+  const file = getPathLookup(data)(url);
   return file ? load<Preview>(file) : undefined;
 }
 export async function loadCode(key: string) {

@@ -13,6 +13,7 @@ const checks = [
   'check-runner.mjs',
   'check-execution.mjs',
   'check-worker-client.mjs',
+  'check-article-index.mjs',
   'check-generated-files.mjs',
   'check-performance.mjs',
   'check-interaction-upgrades.mjs',

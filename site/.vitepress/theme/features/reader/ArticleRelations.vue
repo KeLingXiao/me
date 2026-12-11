@@ -3,41 +3,11 @@ import {computed} from 'vue';
 import {useRoute, withBase} from 'vitepress';
 import {data} from '../../graph.data.mts';
 import {articlePath} from './learning';
+import {getRelationIndex} from '../../article-index';
 const route = useRoute();
 const current = computed(() => articlePath(route.path));
-const groups = computed(() =>
-  [
-    {
-      title: '文中引用',
-      ids: data.edges
-        .filter((e) => e.from === current.value && e.kind === 'reference')
-        .map((e) => e.to),
-    },
-    {
-      title: '哪些文章引用了本文',
-      ids: data.edges
-        .filter((e) => e.to === current.value && e.kind === 'reference')
-        .map((e) => e.from),
-    },
-    {
-      title: '路线建议先学',
-      ids: data.edges
-        .filter((e) => e.to === current.value && e.kind === 'prerequisite')
-        .map((e) => e.from),
-    },
-    {
-      title: '路线建议接着学',
-      ids: data.edges
-        .filter((e) => e.from === current.value && e.kind === 'prerequisite')
-        .map((e) => e.to),
-    },
-  ]
-    .map((group) => ({
-      title: group.title,
-      articles: data.nodes.filter((n) => group.ids.includes(n.id)),
-    }))
-    .filter((g) => g.articles.length),
-);
+const relations = getRelationIndex(data.nodes, data.edges);
+const groups = computed(() => relations.get(current.value));
 </script>
 <template>
   <section v-if="groups.length" class="article-relations" aria-label="关联知识">

@@ -64,7 +64,6 @@ const level = (count: number) =>
         >
       </div>
     </footer>
-    <p class="activity-note">按仓库提交次数统计 · 日本时间</p>
   </section>
 </template>
 <style scoped>
@@ -167,12 +166,6 @@ footer {
 }
 .activity-legend span:last-child {
   margin-left: 3px;
-}
-.activity-note {
-  margin-top: 8px;
-  color: #8b949e;
-  font-size: 10px;
-  line-height: 1.5;
 }
 .activity-empty {
   color: #8b949e;

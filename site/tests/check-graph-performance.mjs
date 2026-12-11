@@ -87,9 +87,10 @@ const graphSource = parse(
 const watchers = [];
 let mounted;
 let physicsSteps = 0;
+let scheduledFrames = 0;
 const graph = {
   exports: {},
-  requestAnimationFrame: () => 1,
+  requestAnimationFrame: () => ++scheduledFrames,
   cancelAnimationFrame() {},
   clearTimeout() {},
   require(name) {
@@ -142,7 +143,7 @@ vm.runInNewContext(
   ts.transpileModule(
     graphSource +
       `
-exports.api = {nodes, category, animate, collectElements, paintPositions, svg, down, move, up, camera, offset, scale, paused};
+exports.api = {nodes, category, animate, collectElements, paintPositions, svg, down, move, up, camera, offset, scale, paused, lightweight, requestFrame, moveTo};
 `,
     {
       compilerOptions: {
@@ -257,4 +258,54 @@ assert.equal(
 assert.equal(matrixReads, 2, 'node drag also reuses the gesture transform');
 console.log(
   'PASS: pointer coalescing, camera-only pan, cached transforms, release flushing and paused node drag',
+);
+
+// Mobile has no idle animation or drag physics, but preserves direct movement,
+// release positions and explicit focus/reset layouts.
+api.lightweight.value = true;
+watchers.find(([source]) => source === api.lightweight)[1]();
+api.paused.value = false;
+api.animate(2000);
+const idleFrames = scheduledFrames;
+api.requestFrame();
+assert.equal(
+  scheduledFrames,
+  idleFrames,
+  'mobile idle never schedules a frame',
+);
+const mobilePhysics = physicsSteps;
+api.down(event(0, 'a'));
+const mobileStart = api.nodes[0].x;
+api.move(event(25, 'a'));
+api.animate(2034);
+assert.equal(api.nodes[0].x, mobileStart + 25);
+assert.equal(
+  physicsSteps,
+  mobilePhysics,
+  'mobile node drag skips whole-graph physics',
+);
+api.up({...event(25, 'a'), type: 'pointerup'});
+const releaseFrames = scheduledFrames;
+api.requestFrame();
+assert.equal(
+  scheduledFrames,
+  releaseFrames,
+  'mobile release starts no settling or ambient loop',
+);
+api.moveTo(new Map([['a', {x: 300, y: 400}]]));
+assert.equal(api.nodes[0].x, 300);
+assert.equal(api.nodes[0].y, 400);
+assert.equal(
+  scheduledFrames,
+  releaseFrames,
+  'mobile focus layout commits without a tween loop',
+);
+api.lightweight.value = false;
+watchers.find(([source]) => source === api.lightweight)[1]();
+assert.ok(
+  scheduledFrames > releaseFrames,
+  'desktop ambient animation resumes after device change',
+);
+console.log(
+  'PASS: mobile idle/release has no animation loop, physics-free node drag and immediate layouts; desktop motion resumes',
 );

@@ -77,6 +77,9 @@ const dim = (n: Node) =>
   n.id !== selected.value &&
   !rings.value.first.has(n.id) &&
   !(gravity.value && rings.value.second.has(n.id));
+// Small viewports and coarse pointers use a static, unfiltered graph.
+// Interaction remains available without running a perpetual animation loop.
+const lightweight = ref(false);
 const reduced = ref(false),
   inView = ref(true),
   hidden = ref(false),
@@ -84,6 +87,7 @@ const reduced = ref(false),
 const motion = computed(
   () => !paused.value && !reduced.value && inView.value && !hidden.value,
 );
+const decorativeMotion = computed(() => motion.value && !lightweight.value);
 const streams = computed(() =>
   !showEdges.value
     ? []
@@ -97,7 +101,12 @@ const stars = Array.from({length: 150}, (_, i) => ({
   r: i % 9 === 0 ? 0.85 : 0.45,
   opacity: 0.12 + (i % 5) * 0.045,
 }));
-let media: MediaQueryList, observer: IntersectionObserver;
+let media: MediaQueryList,
+  deviceMedia: MediaQueryList,
+  observer: IntersectionObserver;
+function syncDevice() {
+  lightweight.value = deviceMedia.matches;
+}
 function syncMotion() {
   reduced.value = media.matches;
 }
@@ -145,7 +154,14 @@ let layoutTween:
   | undefined;
 let focusSnapshot: Map<string, {x: number; y: number}> | undefined;
 function requestFrame() {
-  if (!frame && (motion.value || pendingMove))
+  if (
+    !frame &&
+    (pendingMove ||
+      (motion.value &&
+        (simulation ||
+          layoutTween ||
+          (!lightweight.value && !selected.value && !gravity.value))))
+  )
     frame = requestAnimationFrame(animate);
 }
 function animate(now: number) {
@@ -157,7 +173,13 @@ function animate(now: number) {
     return;
   }
   if (!motion.value) {
-    if (nodeMoved) paintPositions();
+    if (nodeMoved) paintPositions(drag?.node);
+    lastFrame = 0;
+    return;
+  }
+  // Mobile nodes move only in response to input or explicit layout changes.
+  if (lightweight.value && !simulation && !layoutTween) {
+    if (nodeMoved) paintPositions(drag?.node);
     lastFrame = 0;
     return;
   }
@@ -222,7 +244,7 @@ function moveTo(positions: Map<string, {x: number; y: number}>) {
   nodes.forEach((n) => {
     n.vx = n.vy = 0;
   });
-  if (!motion.value) {
+  if (!motion.value || lightweight.value) {
     layoutTween = undefined;
     nodes.forEach((n) => {
       const p = positions.get(n.id);
@@ -391,8 +413,10 @@ function applyPendingMove() {
   if (!move || !drag) return false;
   if (!drag.moved && drag.node) {
     layoutTween = undefined;
-    simulation = createDragSimulation(visibleNodes.value, visibleEdges.value);
-    simulationAge = 0;
+    if (!lightweight.value) {
+      simulation = createDragSimulation(visibleNodes.value, visibleEdges.value);
+      simulationAge = 0;
+    }
   }
   drag.moved = true;
   dragging.value = true;
@@ -409,7 +433,7 @@ function applyPendingMove() {
 }
 function up(e: PointerEvent) {
   if (!drag || drag.pointer !== e.pointerId) return;
-  if (applyPendingMove()) paintPositions();
+  if (applyPendingMove()) paintPositions(drag.node);
   const previous = drag;
   drag = undefined;
   dragging.value = false;
@@ -423,6 +447,8 @@ function up(e: PointerEvent) {
       settleReducedSimulation();
     } else requestFrame();
   }
+  if (previous.moved && previous.node && lightweight.value && !gravity.value)
+    baseline.set(previous.node.id, {x: previous.node.x, y: previous.node.y});
   requestFrame();
   if (svg.value?.hasPointerCapture(e.pointerId))
     svg.value.releasePointerCapture(e.pointerId);
@@ -435,8 +461,9 @@ function path(e: {from: string; to: string}) {
 }
 let nodeElements: SVGGElement[] = [];
 let edgeElements: SVGPathElement[] = [];
-function paintPositions() {
+function paintPositions(movedNode?: Node) {
   for (const element of nodeElements) {
+    if (movedNode && element.dataset.node !== movedNode.id) continue;
     const node = lookup.get(element.dataset.node!);
     if (node) {
       const transform = `translate(${node.x} ${node.y})`;
@@ -447,6 +474,7 @@ function paintPositions() {
   for (const element of edgeElements) {
     const from = element.dataset.from,
       to = element.dataset.to;
+    if (movedNode && from !== movedNode.id && to !== movedNode.id) continue;
     if (from && to) {
       const value = path({from, to});
       if (element.getAttribute('d') !== value) element.setAttribute('d', value);
@@ -464,18 +492,35 @@ function collectElements() {
 }
 // Recollect only when the SVG node/path sets change, after Vue patches them.
 watch(
-  [visibleNodes, visibleEdges, showEdges, streams, motion],
+  [visibleNodes, visibleEdges, showEdges, streams, decorativeMotion],
   collectElements,
   {
     flush: 'post',
   },
 );
+watch(lightweight, () => {
+  cancelAnimationFrame(frame);
+  frame = 0;
+  lastFrame = 0;
+  if (lightweight.value) {
+    if (simulation) finishSimulation();
+    if (layoutTween) {
+      const target = layoutTween.to;
+      layoutTween = undefined;
+      moveTo(target);
+    }
+  }
+  requestFrame();
+});
 // Selecting changes decorative children but never the position element sets.
 onMounted(() => {
   collectElements();
   loadLearning();
   media = matchMedia('(prefers-reduced-motion: reduce)');
   syncMotion();
+  deviceMedia = matchMedia('(max-width: 767px), (pointer: coarse)');
+  syncDevice();
+  deviceMedia.addEventListener('change', syncDevice);
   media.addEventListener('change', syncMotion);
   visibility();
   document.addEventListener('visibilitychange', visibility);
@@ -493,6 +538,7 @@ onUnmounted(() => {
   pendingMove = undefined;
   drag = undefined;
   media?.removeEventListener('change', syncMotion);
+  deviceMedia?.removeEventListener('change', syncDevice);
   document.removeEventListener('visibilitychange', visibility);
   observer?.disconnect();
 });
@@ -546,7 +592,8 @@ onUnmounted(() => {
         :class="{
           'has-selection': selected,
           'is-gravity': gravity,
-          'motion-active': motion,
+          'motion-active': decorativeMotion,
+          'is-lightweight': lightweight,
         }"
       >
         <div class="graph-controls">
@@ -559,6 +606,7 @@ onUnmounted(() => {
             −</button
           ><button @click="reset">复位</button
           ><button
+            v-if="!lightweight"
             :aria-label="paused ? '播放图谱动画' : '暂停图谱动画'"
             :aria-pressed="paused"
             @click="paused = !paused"
@@ -604,7 +652,7 @@ onUnmounted(() => {
           />
           <g class="background-stars" aria-hidden="true">
             <circle
-              v-for="(s, i) in stars"
+              v-for="(s, i) in lightweight ? stars.slice(0, 40) : stars"
               :style="{'--twinkle-delay': `${-i * 0.37}s`}"
               :key="i"
               :cx="s.x"
@@ -638,7 +686,7 @@ onUnmounted(() => {
                 }"
               />
             </g>
-            <g v-if="motion" class="light-streams" aria-hidden="true">
+            <g v-if="decorativeMotion" class="light-streams" aria-hidden="true">
               <path
                 v-for="(e, i) in streams"
                 :key="e.from + '|' + e.to"
@@ -675,6 +723,7 @@ onUnmounted(() => {
             >
               <circle class="node-hit" r="19" />
               <circle
+                v-if="!lightweight"
                 class="node-halo"
                 :r="radius(n) * 2.8"
                 filter="url(#constellation-glow)"
@@ -1261,6 +1310,31 @@ aside button:hover {
 @keyframes graph-flow {
   to {
     stroke-dashoffset: -100;
+  }
+}
+</style>
+
+<style scoped>
+.is-lightweight .node-dot {
+  filter: none;
+}
+.is-lightweight text {
+  paint-order: normal;
+  stroke: none;
+}
+.is-lightweight .dragging [data-node]:not(.chosen):not(.neighbor) text {
+  visibility: hidden;
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .node-halo,
+  .light-streams {
+    display: none;
+  }
+  .node-dot {
+    filter: none;
+  }
+  .background-stars circle {
+    animation: none;
   }
 }
 </style>

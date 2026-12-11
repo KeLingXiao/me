@@ -10,6 +10,8 @@ const structuredModel = model.withStructuredOutput(ticketSchema, {
   // method: "functionCalling",
   // 思考模型:
   method: "jsonMode",
+  // 保留原始信息
+  includeRaw: true,
 });
 
 // 模型有带思考链则需要声明 返回格式
@@ -23,3 +25,5 @@ const result = await structuredModel.invoke(`
 `);
 
 console.log(result);
+console.log(result.raw);
+console.log(result.parsed);

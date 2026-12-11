@@ -30,6 +30,7 @@
     "jszip": "^3.10.2",
     "langchain": "^1.6.10",
     "mammoth": "^1.13.0",
+    "mysql2": "^3.26.5",
     "openai": "^7.47.0",
     "pdf-parse": "^1.1.1",
     "playwright": "^1.65.1",

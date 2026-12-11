@@ -76,6 +76,24 @@ await assert.rejects(render('invalid'), /Invalid diagram/);
 assert.equal(containers.size, 0, 'failed renders remove temporary DOM');
 assert.ok((await render('recovered')).svg);
 assert.equal(containers.size, 0);
+// Superseded queued work must never enter Mermaid, while another consumer
+// of the same source must still receive a valid render.
+let current = true;
+const stale = renderMermaid('superseded', true, 'modern', {}, () => current);
+current = false;
+await assert.rejects(stale, /superseded/);
+assert.ok(!drawings.some((drawing) => drawing.source === 'superseded'));
+const discarded = renderMermaid('shared', true, 'modern', {}, () => false);
+const needed = renderMermaid('shared', true, 'modern', {}, () => true);
+await Promise.all([discarded, needed]);
+assert.equal(
+  drawings.filter((drawing) => drawing.source === 'shared').length,
+  1,
+);
+assert.ok(
+  (await render('superseded')).svg,
+  'cancelled cache entries allow retry',
+);
 const {descriptor} = parse(
   fs.readFileSync(
     new URL(

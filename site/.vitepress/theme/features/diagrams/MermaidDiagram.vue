@@ -212,6 +212,7 @@ async function draw() {
       isDark.value,
       look.value,
       diagramPalette(root.value),
+      () => mounted && current === request,
     );
     if (!mounted || current !== request) return;
     svg.value = originalSvg = result.svg;

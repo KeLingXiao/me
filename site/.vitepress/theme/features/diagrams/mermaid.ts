@@ -1,5 +1,10 @@
 let sequence = 0;
-const cache = new Map<string, Promise<{svg: string}>>();
+type RenderJob = {
+  promise: Promise<{svg: string}>;
+  consumers: (() => boolean)[];
+  settled: boolean;
+};
+const cache = new Map<string, RenderJob>();
 let pending: Promise<unknown> = Promise.resolve();
 
 export type DiagramStyle = 'modern' | 'classic' | 'sketch';
@@ -24,18 +29,28 @@ export function renderMermaid(
   dark: boolean,
   look: DiagramStyle,
   palette: ReturnType<typeof diagramPalette>,
+  isCurrent: () => boolean = () => true,
 ) {
   const key = JSON.stringify([source, dark, look, palette]);
   const cached = cache.get(key);
-  if (cached)
-    return cached.then((result) => ({
+  if (cached) {
+    if (!cached.settled) cached.consumers.push(isCurrent);
+    return cached.promise.then((result) => ({
       svg: result.svg.replace(
         /site-mermaid-\d+/g,
         `site-mermaid-${++sequence}`,
       ),
     }));
+  }
+  const consumers = [isCurrent];
+  const checkCurrent = () => {
+    if (!consumers.some((current) => current()))
+      throw new Error('Diagram render superseded');
+  };
   const result = pending.then(async () => {
+    checkCurrent();
     const {default: mermaid} = await import('mermaid');
+    checkCurrent();
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',
@@ -97,11 +112,22 @@ export function renderMermaid(
       container.remove();
     }
   });
-  cache.set(key, result);
+  const job = {promise: result, consumers, settled: false};
+  cache.set(key, job);
   if (cache.size > 32) cache.delete(cache.keys().next().value!);
   void result.catch(() => {
-    if (cache.get(key) === result) cache.delete(key);
+    if (cache.get(key) === job) cache.delete(key);
   });
+  void result.then(
+    () => {
+      job.settled = true;
+      consumers.length = 0;
+    },
+    () => {
+      job.settled = true;
+      consumers.length = 0;
+    },
+  );
   pending = result.catch(() => {});
   return result;
 }

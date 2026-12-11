@@ -879,10 +879,12 @@ svg {
   cursor: grabbing;
 }
 .graph-lines path {
-  stroke: #788db8;
-  stroke-width: 0.8;
+  stroke: #8da8df;
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
   fill: none;
-  opacity: 0.27;
+  opacity: 0.58;
   transition:
     opacity 0.25s,
     stroke 0.25s;
@@ -892,14 +894,13 @@ svg {
 }
 .graph-lines .connected {
   stroke: #b9c8fa;
-  stroke-width: 1.2;
-  opacity: 0.7;
+  stroke-width: 2.2;
+  opacity: 1;
 }
 .graph-lines .faded {
-  opacity: 0.07;
+  opacity: 0.14;
 }
 .light-streams {
-  filter: drop-shadow(0 0 4px #b9c8fa);
   pointer-events: none;
 }
 [data-node] {

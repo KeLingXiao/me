@@ -86,10 +86,12 @@ const graphSource = parse(
 ).descriptor.scriptSetup.content;
 const watchers = [];
 let mounted;
+let physicsSteps = 0;
 const graph = {
   exports: {},
   requestAnimationFrame: () => 1,
   cancelAnimationFrame() {},
+  clearTimeout() {},
   require(name) {
     if (name === 'vue')
       return {
@@ -117,6 +119,18 @@ const graph = {
           edges: [],
         },
       };
+    if (name === './graph-drag')
+      return {
+        createDragSimulation: (...args) => {
+          const simulation = grid(...args);
+          return {
+            step: (...input) => {
+              physicsSteps++;
+              return simulation.step(...input);
+            },
+          };
+        },
+      };
     if (name === '../reader/learning')
       return {useLearning: () => ({entry() {}})};
     if (name === '../../../shared/topics') return {topics: []};
@@ -128,7 +142,7 @@ vm.runInNewContext(
   ts.transpileModule(
     graphSource +
       `
-exports.api = {nodes, category, animate, collectElements, paintPositions, svg};
+exports.api = {nodes, category, animate, collectElements, paintPositions, svg, down, move, up, camera, offset, scale, paused};
 `,
     {
       compilerOptions: {
@@ -176,4 +190,71 @@ assert.ok(
 );
 console.log(
   'PASS: graph visibility, ambient cadence, unchanged SVG writes and collection scheduling',
+);
+
+// High-frequency pointer bursts must coalesce into one frame, with no SVG
+// measurements after pointerdown and no graph traversal during background pan.
+let matrixReads = 0;
+const matrix = {a: 1, b: 0, c: 0, d: 1, e: 0, f: 0};
+Object.assign(api.svg.value, {
+  getScreenCTM: () => {
+    matrixReads++;
+    return {inverse: () => matrix};
+  },
+  setPointerCapture() {},
+  hasPointerCapture: () => false,
+});
+const cameraWrites = [];
+api.camera.value = {setAttribute: (_, value) => cameraWrites.push(value)};
+const event = (x, node) => ({
+  button: 0,
+  pointerId: 1,
+  clientX: x,
+  clientY: 0,
+  target: {closest: () => (node ? {getAttribute: () => node} : null)},
+});
+api.down(event(0));
+const before = writes.length;
+for (let i = 1; i <= 100; i++) api.move(event(i));
+assert.equal(
+  cameraWrites.length,
+  0,
+  'pointer events only enqueue latest position',
+);
+api.animate(1100);
+assert.equal(cameraWrites.length, 1, 'one camera update per display frame');
+assert.equal(api.offset.x, 100, 'latest event wins');
+assert.equal(writes.length, before, 'pan never rewrites node positions');
+assert.equal(physicsSteps, 0, 'pan never runs graph physics');
+assert.equal(matrixReads, 1, 'one coordinate measurement per gesture');
+api.move(event(125));
+api.up({...event(125), type: 'pointerup'});
+assert.equal(
+  api.offset.x,
+  125,
+  'release flushes last movement before the next frame',
+);
+api.paused.value = true;
+api.down(event(0, 'a'));
+const start = api.nodes[0].x;
+const beforeNode = writes.length;
+for (let i = 1; i <= 100; i++) api.move(event(i, 'a'));
+assert.equal(api.nodes[0].x, start, 'node movement is coalesced too');
+api.animate(1200);
+assert.equal(
+  api.nodes[0].x,
+  start + 100,
+  'paused graph still supports direct dragging',
+);
+assert.equal(writes.length, beforeNode + 1, 'one node paint per input frame');
+api.move(event(120, 'a'));
+api.up({...event(120, 'a'), type: 'pointerup'});
+assert.equal(
+  api.nodes[0].x,
+  start + 120,
+  'node release preserves pending input',
+);
+assert.equal(matrixReads, 2, 'node drag also reuses the gesture transform');
+console.log(
+  'PASS: pointer coalescing, camera-only pan, cached transforms, release flushing and paused node drag',
 );

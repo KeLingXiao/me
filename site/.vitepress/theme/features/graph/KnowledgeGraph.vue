@@ -1,13 +1,5 @@
 <script setup lang="ts">
-import {
-  computed,
-  ref,
-  reactive,
-  markRaw,
-  onMounted,
-  onUnmounted,
-  watch,
-} from 'vue';
+import {computed, ref, markRaw, onMounted, onUnmounted, watch} from 'vue';
 import {withBase} from 'vitepress';
 import {data} from '../../graph.data.mts';
 import {gravityPositions, neighborhood} from './constellation-layout';
@@ -24,7 +16,8 @@ const selected = ref(''),
   isolated = ref(false),
   showEdges = ref(true);
 const scale = ref(1),
-  offset = reactive({x: 0, y: 0}),
+  offset = markRaw({x: 0, y: 0}),
+  camera = ref<SVGGElement>(),
   svg = ref<SVGSVGElement>(),
   stage = ref<HTMLElement>();
 const nodes = markRaw(data.nodes.map((node, index) => ({...node, index})));
@@ -152,11 +145,19 @@ let layoutTween:
   | undefined;
 let focusSnapshot: Map<string, {x: number; y: number}> | undefined;
 function requestFrame() {
-  if (!frame && motion.value) frame = requestAnimationFrame(animate);
+  if (!frame && (motion.value || pendingMove))
+    frame = requestAnimationFrame(animate);
 }
 function animate(now: number) {
   frame = 0;
+  const nodeMoved = applyPendingMove();
+  // Panning moves one group; it needs no node physics or coordinate writes.
+  if (drag && !drag.node) {
+    lastFrame = 0;
+    return;
+  }
   if (!motion.value) {
+    if (nodeMoved) paintPositions();
     lastFrame = 0;
     return;
   }
@@ -261,6 +262,7 @@ function toggleGravity() {
     focusSnapshot = new Map(nodes.map((n) => [n.id, {x: n.x, y: n.y}]));
     scale.value = 1;
     offset.x = offset.y = 0;
+    paintCamera();
     focusLayout();
   } else restore();
 }
@@ -304,6 +306,7 @@ function reset() {
   showEdges.value = true;
   scale.value = 1;
   offset.x = offset.y = 0;
+  paintCamera();
   nodes.forEach((n) => {
     Object.assign(n, original.get(n.id));
     baseline.set(n.id, {x: n.x, y: n.y});
@@ -314,14 +317,27 @@ function reset() {
 function label(n: Node) {
   return n.title.length > 16 ? n.title.slice(0, 16) + '…' : n.title;
 }
-function point(e: PointerEvent) {
-  const matrix = svg.value?.getScreenCTM();
-  return matrix
-    ? new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse())
-    : new DOMPoint();
+function paintCamera() {
+  camera.value?.setAttribute(
+    'transform',
+    `translate(${offset.x} ${offset.y}) translate(500 400) scale(${scale.value}) translate(-500 -400)`,
+  );
 }
+watch(scale, paintCamera, {flush: 'post'});
+// Cache the root SVG transform once per gesture, before any position writes.
+function point(e: PointerEvent, matrix: DOMMatrix | undefined) {
+  return matrix
+    ? {
+        x: matrix.a * e.clientX + matrix.c * e.clientY + matrix.e,
+        y: matrix.b * e.clientX + matrix.d * e.clientY + matrix.f,
+      }
+    : {x: e.clientX, y: e.clientY};
+}
+let pendingMove: {dx: number; dy: number} | undefined;
 let drag:
   | {
+      matrix?: DOMMatrix;
+      scale: number;
       pointer: number;
       x: number;
       y: number;
@@ -333,14 +349,22 @@ let drag:
   | undefined;
 const dragging = ref(false);
 function down(e: PointerEvent) {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || drag) return;
   const id = (e.target as Element)
     .closest('[data-node]')
     ?.getAttribute('data-node');
   const node = id ? lookup.get(id) : undefined,
-    p = point(e);
+    matrix = svg.value?.getScreenCTM()?.inverse(),
+    p = point(e, matrix);
+  if (!node) {
+    if (simulation) finishSimulation();
+    layoutTween = undefined;
+  }
   // A click selects without changing any coordinates; movement alone starts a drag.
+  pendingMove = undefined;
   drag = {
+    matrix,
+    scale: scale.value,
     pointer: e.pointerId,
     x: p.x,
     y: p.y,
@@ -353,10 +377,18 @@ function down(e: PointerEvent) {
 }
 function move(e: PointerEvent) {
   if (!drag || drag.pointer !== e.pointerId) return;
-  const p = point(e),
+  const p = point(e, drag.matrix),
     dx = p.x - drag.x,
     dy = p.y - drag.y;
-  if (Math.hypot(dx, dy) < 4 && !drag.moved) return;
+  if (Math.hypot(dx, dy) < 4 && !drag.moved && !pendingMove) return;
+  // Pointer events can arrive much faster than the display refresh rate.
+  pendingMove = {dx, dy};
+  requestFrame();
+}
+function applyPendingMove() {
+  const move = pendingMove;
+  pendingMove = undefined;
+  if (!move || !drag) return false;
   if (!drag.moved && drag.node) {
     layoutTween = undefined;
     simulation = createDragSimulation(visibleNodes.value, visibleEdges.value);
@@ -365,18 +397,19 @@ function move(e: PointerEvent) {
   drag.moved = true;
   dragging.value = true;
   if (drag.node) {
-    drag.node.x = Math.max(35, Math.min(965, drag.ox + dx / scale.value));
-    drag.node.y = Math.max(35, Math.min(765, drag.oy + dy / scale.value));
+    drag.node.x = Math.max(35, Math.min(965, drag.ox + move.dx / drag.scale));
+    drag.node.y = Math.max(35, Math.min(765, drag.oy + move.dy / drag.scale));
     drag.node.vx = drag.node.vy = 0;
-    paintPositions();
-    if (motion.value) requestFrame();
-  } else {
-    offset.x = drag.ox + dx;
-    offset.y = drag.oy + dy;
+    return true;
   }
+  offset.x = drag.ox + move.dx;
+  offset.y = drag.oy + move.dy;
+  paintCamera();
+  return false;
 }
 function up(e: PointerEvent) {
   if (!drag || drag.pointer !== e.pointerId) return;
+  if (applyPendingMove()) paintPositions();
   const previous = drag;
   drag = undefined;
   dragging.value = false;
@@ -390,6 +423,7 @@ function up(e: PointerEvent) {
       settleReducedSimulation();
     } else requestFrame();
   }
+  requestFrame();
   if (svg.value?.hasPointerCapture(e.pointerId))
     svg.value.releasePointerCapture(e.pointerId);
 }
@@ -456,6 +490,8 @@ onMounted(() => {
 onUnmounted(() => {
   clearTimeout(settleTimer);
   cancelAnimationFrame(frame);
+  pendingMove = undefined;
+  drag = undefined;
   media?.removeEventListener('change', syncMotion);
   document.removeEventListener('visibilitychange', visibility);
   observer?.disconnect();
@@ -579,6 +615,7 @@ onUnmounted(() => {
             />
           </g>
           <g
+            ref="camera"
             :transform="`translate(${offset.x} ${offset.y}) translate(500 400) scale(${scale}) translate(-500 -400)`"
           >
             <g v-if="gravity" class="gravity-rings" aria-hidden="true">
@@ -930,6 +967,18 @@ svg {
   max-height: 950px;
   touch-action: none;
   cursor: grab;
+}
+/* Expensive glow filters and animated edge dashes repaint the entire SVG
+   during interaction. Restore them immediately when the gesture ends. */
+.dragging .node-halo,
+.dragging .light-streams {
+  display: none;
+}
+.dragging .node-dot {
+  filter: none;
+}
+.dragging .background-stars circle {
+  animation-play-state: paused;
 }
 .dragging,
 .dragging [data-node] {

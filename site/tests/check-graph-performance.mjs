@@ -72,3 +72,108 @@ assert.equal(JSON.parse(messages.pop().result).length, 500);
 console.log(
   'PASS: grid matches all-pairs physics over 60 frames, pinned nodes, sparse/dense graphs and worker search bounds',
 );
+
+// Exercise the component animation with a filtered node set and fake SVG DOM.
+const {parse} = await import('vue/compiler-sfc');
+const graphSource = parse(
+  fs.readFileSync(
+    new URL(
+      '../.vitepress/theme/features/graph/KnowledgeGraph.vue',
+      import.meta.url,
+    ),
+    'utf8',
+  ),
+).descriptor.scriptSetup.content;
+const watchers = [];
+let mounted;
+const graph = {
+  exports: {},
+  requestAnimationFrame: () => 1,
+  cancelAnimationFrame() {},
+  require(name) {
+    if (name === 'vue')
+      return {
+        ref: (value) => ({value}),
+        reactive: (value) => value,
+        markRaw: (value) => value,
+        computed: (get) => ({
+          get value() {
+            return get();
+          },
+        }),
+        watch: (...args) => watchers.push(args),
+        onMounted: (fn) => {
+          mounted = fn;
+        },
+        onUnmounted() {},
+      };
+    if (name === '../../graph.data.mts')
+      return {
+        data: {
+          nodes: [
+            {id: 'a', topic: 'one', x: 100, y: 100, vx: 0, vy: 0},
+            {id: 'b', topic: 'two', x: 200, y: 200, vx: 0, vy: 0},
+          ],
+          edges: [],
+        },
+      };
+    if (name === '../reader/learning')
+      return {useLearning: () => ({entry() {}})};
+    if (name === '../../../shared/topics') return {topics: []};
+    if (name === '../../page-previews.data.mts') return {data: []};
+    return {};
+  },
+};
+vm.runInNewContext(
+  ts.transpileModule(
+    graphSource +
+      `
+exports.api = {nodes, category, animate, collectElements, paintPositions, svg};
+`,
+    {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    },
+  ).outputText,
+  graph,
+);
+const api = graph.exports.api;
+api.category.value = 'one';
+const writes = [];
+const attrs = new Map();
+const element = {
+  dataset: {node: 'a'},
+  getAttribute: (key) => attrs.get(key),
+  setAttribute: (key, value) => {
+    attrs.set(key, value);
+    writes.push(value);
+  },
+};
+api.svg.value = {
+  querySelectorAll: (selector) => (selector === '[data-node]' ? [element] : []),
+};
+api.collectElements();
+api.paintPositions();
+assert.equal(
+  writes.length,
+  1,
+  'unchanged positions do not write SVG attributes',
+);
+api.animate(1000);
+api.animate(1034);
+assert.notEqual(api.nodes[0].x, 100, 'visible nodes drift');
+assert.equal(api.nodes[1].x, 200, 'filtered nodes do not drift');
+const position = api.nodes[0].x;
+api.animate(1050);
+assert.equal(api.nodes[0].x, position, 'ambient frames are limited to 30 fps');
+assert.ok(
+  watchers.some(
+    ([, callback, options]) =>
+      callback === api.collectElements && options.flush === 'post',
+  ),
+);
+console.log(
+  'PASS: graph visibility, ambient cadence, unchanged SVG writes and collection scheduling',
+);

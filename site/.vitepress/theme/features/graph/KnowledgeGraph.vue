@@ -4,7 +4,6 @@ import {
   ref,
   reactive,
   markRaw,
-  onUpdated,
   onMounted,
   onUnmounted,
   watch,
@@ -28,7 +27,7 @@ const scale = ref(1),
   offset = reactive({x: 0, y: 0}),
   svg = ref<SVGSVGElement>(),
   stage = ref<HTMLElement>();
-const nodes = markRaw(data.nodes.map((node) => ({...node})));
+const nodes = markRaw(data.nodes.map((node, index) => ({...node, index})));
 
 type Node = (typeof nodes)[number];
 const lookup = new Map(nodes.map((n) => [n.id, n]));
@@ -161,6 +160,17 @@ function animate(now: number) {
     lastFrame = 0;
     return;
   }
+  // Ambient drift needs only 30 fps; keep direct manipulation at display rate.
+  if (
+    !simulation &&
+    !layoutTween &&
+    !drag &&
+    lastFrame &&
+    now - lastFrame < 1000 / 30
+  ) {
+    requestFrame();
+    return;
+  }
   const dt = lastFrame ? Math.min((now - lastFrame) / 1000, 0.04) : 0;
   lastFrame = now;
   if (simulation) {
@@ -188,7 +198,8 @@ function animate(now: number) {
     } else if (!selected.value && !gravity.value) {
       elapsed += dt;
       // Damped springs give the original force layout its floating, settling movement.
-      nodes.forEach((n, i) => {
+      visibleNodes.value.forEach((n) => {
+        const i = n.index;
         const anchor = baseline.get(n.id)!;
         const tx = anchor.x + Math.sin(elapsed * 0.32 + i * 2.4) * 6;
         const ty = anchor.y + Math.cos(elapsed * 0.27 + i * 1.7) * 5;
@@ -393,13 +404,19 @@ let edgeElements: SVGPathElement[] = [];
 function paintPositions() {
   for (const element of nodeElements) {
     const node = lookup.get(element.dataset.node!);
-    if (node)
-      element.setAttribute('transform', `translate(${node.x} ${node.y})`);
+    if (node) {
+      const transform = `translate(${node.x} ${node.y})`;
+      if (element.getAttribute('transform') !== transform)
+        element.setAttribute('transform', transform);
+    }
   }
   for (const element of edgeElements) {
     const from = element.dataset.from,
       to = element.dataset.to;
-    if (from && to) element.setAttribute('d', path({from, to}));
+    if (from && to) {
+      const value = path({from, to});
+      if (element.getAttribute('d') !== value) element.setAttribute('d', value);
+    }
   }
 }
 function collectElements() {
@@ -411,7 +428,15 @@ function collectElements() {
   ];
   paintPositions();
 }
-onUpdated(collectElements);
+// Recollect only when the SVG node/path sets change, after Vue patches them.
+watch(
+  [visibleNodes, visibleEdges, showEdges, streams, motion],
+  collectElements,
+  {
+    flush: 'post',
+  },
+);
+// Selecting changes decorative children but never the position element sets.
 onMounted(() => {
   collectElements();
   loadLearning();
@@ -605,7 +630,7 @@ onUnmounted(() => {
               }"
               :style="{
                 '--star-color': color(n),
-                '--pulse-delay': `${-(nodes.indexOf(n) % 7) * 0.6}s`,
+                '--pulse-delay': `${-(n.index % 7) * 0.6}s`,
               }"
               :transform="`translate(${n.x} ${n.y})`"
               @keydown.enter="choose(n.id)"

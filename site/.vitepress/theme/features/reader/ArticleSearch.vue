@@ -2,7 +2,8 @@
 import {nextTick, onMounted, onUnmounted, ref, watch} from 'vue';
 import {useRoute} from 'vitepress';
 import {WorkerTaskClient, workerIdleMilliseconds} from '../../worker-client';
-import {createTextIndex, findOffset} from './search-index';
+import {createTextIndex, findOffset, affectsSearchIndex} from './search-index';
+import {createSearchSession} from './search-session';
 
 const route = useRoute();
 const open = ref(false);
@@ -19,19 +20,26 @@ const searchWorker = new WorkerTaskClient(
     }),
   workerIdleMilliseconds.search,
 );
+const searchText = createSearchSession(searchWorker.request);
+let searchRequest: AbortController | undefined;
+let indexVersion = 0;
 let searchVersion = 0;
 let index: Awaited<ReturnType<typeof createTextIndex>> | undefined;
 let indexedArticle: Element | null = null;
 let observer: MutationObserver | undefined;
-function invalidate() {
-  ++searchVersion;
+function invalidate(records: MutationRecord[]) {
+  if (!affectsSearchIndex(records)) return;
+  clear();
   index = undefined;
+  clearTimeout(timer);
+  if (open.value && query.value.trim()) timer = setTimeout(search, 120);
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 const registry = () =>
   (CSS as typeof CSS & {highlights?: Map<string, unknown>}).highlights;
 function clear() {
+  searchRequest?.abort();
   ++searchVersion;
   if (typeof CSS !== 'undefined') {
     registry()?.delete('article-find');
@@ -93,7 +101,8 @@ async function search() {
       childList: true,
       characterData: true,
       attributes: true,
-      attributeFilter: ['class', 'hidden', 'open', 'style'],
+      attributeOldValue: true,
+      attributeFilter: ['class', 'hidden', 'open', 'style', 'aria-hidden'],
     });
   }
   if (!index) {
@@ -103,6 +112,7 @@ async function search() {
     );
     if (!built || version !== searchVersion || !open.value) return;
     index = built;
+    ++indexVersion;
   }
   const {nodes, text} = index;
   const pattern = new RegExp(
@@ -118,10 +128,15 @@ async function search() {
     return matches;
   };
   let offsets: number[][];
+  const request = new AbortController();
+  searchRequest = request;
   try {
     offsets =
       text.length > 50_000
-        ? JSON.parse(await searchWorker.request({text, keyword}))
+        ? await searchText(
+            {version: indexVersion, text, keyword},
+            request.signal,
+          )
         : localMatches();
   } catch {
     if (version !== searchVersion) return;
@@ -155,6 +170,7 @@ function keyboard(event: KeyboardEvent) {
   }
 }
 watch(query, () => {
+  searchRequest?.abort();
   ++searchVersion;
   clearTimeout(timer);
   timer = setTimeout(search, 120);

@@ -1,3 +1,44 @@
+export const searchExcludedSelector =
+  'script,style,textarea,button,.code-lab,.header-anchor,.line-numbers-wrapper,[aria-hidden="true"]';
+const excludedClasses = ['code-lab', 'header-anchor', 'line-numbers-wrapper'];
+// Attribute changes on the exclusion boundary still matter: making previously
+// indexed text hidden (or visible again) must invalidate its ranges.
+export function affectsSearchIndex(records: MutationRecord[]) {
+  return records.some((record) => {
+    const element =
+      record.target.nodeType === 1
+        ? (record.target as Element)
+        : record.target.parentElement;
+    if (!element) return record.type !== 'attributes';
+    const excluded = element.closest(searchExcludedSelector);
+    if (excluded) {
+      if (excluded !== element || record.type !== 'attributes') return false;
+      if (element.matches('script,style,textarea,button')) return false;
+      if (record.attributeName === 'class') {
+        const oldClasses = new Set((record.oldValue || '').split(/\s+/));
+        return (
+          element.getAttribute('aria-hidden') !== 'true' &&
+          !excludedClasses.some((name) => oldClasses.has(name))
+        );
+      }
+      if (record.attributeName === 'aria-hidden')
+        return (
+          record.oldValue !== 'true' &&
+          !excludedClasses.some((name) => element.classList.contains(name))
+        );
+      return false;
+    }
+    if (record.type === 'childList')
+      return [...record.addedNodes, ...record.removedNodes].some((node) =>
+        node.nodeType === 3
+          ? !!node.textContent
+          : node.nodeType === 1 &&
+            !(node as Element).matches(searchExcludedSelector),
+      );
+    return true;
+  });
+}
+
 export interface TextOffset {
   node: Text;
   start: number;
@@ -38,9 +79,8 @@ export async function createTextIndex(
       let visible = accepted.get(parent);
       if (visible === undefined) {
         visible =
-          !parent.closest(
-            'script,style,textarea,button,.code-lab,.header-anchor,.line-numbers-wrapper,[aria-hidden="true"]',
-          ) && !!parent.getClientRects().length;
+          !parent.closest(searchExcludedSelector) &&
+          !!parent.getClientRects().length;
         accepted.set(parent, visible);
       }
       if (visible) {

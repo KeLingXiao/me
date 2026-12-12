@@ -1,4 +1,5 @@
 import {WorkerTaskClient, workerIdleMilliseconds} from '../../worker-client';
+import {createHighlightWindowRequest} from './highlight-window-client';
 import {createHighlightCache} from './highlight-cache';
 const highlighting = new WorkerTaskClient(
   () =>
@@ -15,7 +16,9 @@ const compilation = new WorkerTaskClient(
   workerIdleMilliseconds.compile,
 );
 
-export const highlightCode = createHighlightCache(highlighting.request);
+export const highlightCode = createHighlightCache(
+  createHighlightWindowRequest(highlighting.request),
+);
 export const compileTypeScript = compilation.request;
 
 // Module replacement must release the previous engines and pending requests.

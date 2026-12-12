@@ -1,4 +1,6 @@
 import {getHighlighter} from '../highlighter';
+import {createHighlightDocuments} from '../highlight-documents';
+const documents = createHighlightDocuments();
 const latest = new Map<string, number>();
 self.onmessage = async ({data}) => {
   const channel = data.input.channel;
@@ -6,10 +8,12 @@ self.onmessage = async ({data}) => {
   try {
     const engine = await getHighlighter(data.input.language);
     if (latest.get(channel) !== data.id) return;
-    const result = engine.codeToHtml(data.input.code + '\n', {
-      lang: data.input.language,
-      themes: {light: 'github-light', dark: 'github-dark'},
-    });
+    const result = documents(data.input, (code, language) =>
+      engine.codeToHtml(code + '\n', {
+        lang: language,
+        themes: {light: 'github-light', dark: 'github-dark'},
+      }),
+    );
     self.postMessage({id: data.id, result});
     latest.delete(channel);
   } catch (error) {

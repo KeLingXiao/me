@@ -2,6 +2,8 @@ export interface HighlightInput {
   code: string;
   language: string;
   channel: string;
+  start?: number;
+  end?: number;
 }
 // Cache completed results before the Worker boundary to avoid both computation
 // and structured-clone traffic. Bound retained strings to roughly 4 MiB.
@@ -14,12 +16,18 @@ export function createHighlightCache(
     language: string;
     html: string;
     bytes: number;
+    start?: number;
+    end?: number;
   }[] = [];
   let bytes = 0;
   return async (input: HighlightInput, signal?: AbortSignal) => {
     if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
     const index = entries.findIndex(
-      (entry) => entry.language === input.language && entry.code === input.code,
+      (entry) =>
+        entry.language === input.language &&
+        entry.code === input.code &&
+        entry.start === input.start &&
+        entry.end === input.end,
     );
     if (index >= 0) {
       const [entry] = entries.splice(index, 1);
@@ -34,7 +42,10 @@ export function createHighlightCache(
       size <= budget &&
       !entries.some(
         (entry) =>
-          entry.language === input.language && entry.code === input.code,
+          entry.language === input.language &&
+          entry.code === input.code &&
+          entry.start === input.start &&
+          entry.end === input.end,
       )
     ) {
       while (entries.length && (entries.length >= 6 || bytes + size > budget))
@@ -43,6 +54,8 @@ export function createHighlightCache(
         code: input.code,
         language: input.language,
         html,
+        start: input.start,
+        end: input.end,
         bytes: size,
       });
       bytes += size;

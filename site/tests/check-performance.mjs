@@ -73,13 +73,15 @@ const sandbox = {
     if (name === 'vue')
       return {
         nextTick: () => Promise.resolve(),
-        ref: (value) => ({value: value ?? {}}),
+        ref: (value) => ({value}),
         computed: (fn) => ({
           get value() {
             return fn();
           },
         }),
-        watch: (_source, fn) => (watch = fn),
+        watch: (_source, fn, options) => {
+          if (options?.flush === 'sync') watch = fn;
+        },
         onMounted: (fn) => (mounted = fn),
         onUnmounted: (fn) => (unmounted = fn),
       };

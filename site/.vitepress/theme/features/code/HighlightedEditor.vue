@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted, onUnmounted, ref, watch, nextTick} from 'vue';
-import {editorWindow, splitHighlightedLines} from './editor-window';
+import {editorWindow} from './editor-window';
 import {highlightCode} from './worker-tasks';
 const props = defineProps<{
   modelValue: string;
@@ -16,17 +16,13 @@ const field = ref<HTMLTextAreaElement>();
 const windowed = computed(() =>
   editorWindow(lineCount.value, scrollTop.value, viewportHeight.value),
 );
-const parsedHighlight = computed(() =>
-  splitHighlightedLines(highlighted.value),
+const renderedWindow = ref({start: -1, end: -1});
+const windowHtml = computed(() =>
+  renderedWindow.value.start === windowed.value.start &&
+  renderedWindow.value.end === windowed.value.end
+    ? highlighted.value
+    : '',
 );
-const windowHtml = computed(() => {
-  const html = parsedHighlight.value;
-  return html
-    ? html.prefix +
-        html.lines.slice(windowed.value.start, windowed.value.end).join('\n') +
-        html.suffix
-    : '';
-});
 function measureViewport() {
   if (!field.value) return;
   scrollTop.value = field.value.scrollTop;
@@ -62,7 +58,9 @@ let observer: IntersectionObserver | undefined;
 let highlightRequest: AbortController | undefined;
 let serial = 0;
 let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+let contentPending = false;
 function scheduleHighlight() {
+  contentPending = true;
   ++serial;
   highlightRequest?.abort();
   clearTimeout(highlightTimer);
@@ -78,17 +76,22 @@ function scheduleHighlight() {
     );
 }
 async function highlight() {
+  contentPending = false;
+  highlightTimer = undefined;
   const current = ++serial;
   try {
     if (!visible || !active) return;
     highlightRequest?.abort();
     const request = new AbortController();
     highlightRequest = request;
+    const {start, end} = windowed.value;
     const html = await highlightCode(
-      {code: props.modelValue, language: props.language, channel},
+      {code: props.modelValue, language: props.language, channel, start, end},
       request.signal,
     );
     if (!active || current !== serial) return;
+    if (start !== windowed.value.start || end !== windowed.value.end) return;
+    renderedWindow.value = {start, end};
     highlighted.value = html;
     warning.value = '';
     await nextTick();
@@ -137,6 +140,18 @@ onMounted(() => {
 watch(() => [props.modelValue, props.language], scheduleHighlight, {
   flush: 'sync',
 });
+watch(
+  () => [windowed.value.start, windowed.value.end],
+  ([start, end], previous) => {
+    if (previous && start === previous[0] && end === previous[1]) return;
+    if (!visible || !active || contentPending) return;
+    ++serial;
+    highlightRequest?.abort();
+    clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(highlight, 16);
+  },
+  {flush: 'post'},
+);
 onUnmounted(() => {
   active = false;
   observer?.disconnect();

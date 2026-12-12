@@ -86,8 +86,12 @@ function flushDraft() {
 function scheduleDraft() {
   if (!loaded || testing.value) return;
   draftDirty = true;
+  draftNotice.value = '编辑中，等待自动保存';
   clearTimeout(draftTimer);
-  draftTimer = setTimeout(flushDraft, 400);
+  draftTimer = setTimeout(() => {
+    draftNotice.value = '正在保存草稿…';
+    draftTimer = setTimeout(flushDraft, 0);
+  }, 400);
 }
 function hideDraft() {
   if (document.hidden) flushDraft();

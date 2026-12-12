@@ -1,5 +1,7 @@
 import {getHighlighter} from '../highlighter';
 import {createHighlightDocuments} from '../highlight-documents';
+import {createIncrementalHighlight} from '../incremental-highlight';
+const incremental = createIncrementalHighlight();
 const documents = createHighlightDocuments();
 const latest = new Map<string, number>();
 self.onmessage = async ({data}) => {
@@ -9,10 +11,7 @@ self.onmessage = async ({data}) => {
     const engine = await getHighlighter(data.input.language);
     if (latest.get(channel) !== data.id) return;
     const result = documents(data.input, (code, language) =>
-      engine.codeToHtml(code + '\n', {
-        lang: language,
-        themes: {light: 'github-light', dark: 'github-dark'},
-      }),
+      incremental(engine, channel, code, language),
     );
     self.postMessage({id: data.id, result});
     latest.delete(channel);

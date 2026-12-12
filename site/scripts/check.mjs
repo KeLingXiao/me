@@ -21,6 +21,7 @@ const checks = [
   'check-performance.mjs',
   'check-highlight-cache.mjs',
   'check-highlight-window.mjs',
+  'check-incremental-highlight.mjs',
   'check-code-fullscreen.mjs',
   'check-highlighter.mjs',
   'check-draft-saving.mjs',

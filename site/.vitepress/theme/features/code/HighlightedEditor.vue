@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted, onUnmounted, ref, watch, nextTick} from 'vue';
-import {editorWindow} from './editor-window';
+import {editorWindow, splitHighlightedLines} from './editor-window';
 import {highlightCode} from './worker-tasks';
 const props = defineProps<{
   modelValue: string;
@@ -17,12 +17,18 @@ const windowed = computed(() =>
   editorWindow(lineCount.value, scrollTop.value, viewportHeight.value),
 );
 const renderedWindow = ref({start: -1, end: -1});
-const windowHtml = computed(() =>
-  renderedWindow.value.start === windowed.value.start &&
-  renderedWindow.value.end === windowed.value.end
-    ? highlighted.value
-    : '',
-);
+const parsed = computed(() => splitHighlightedLines(highlighted.value));
+const windowHtml = computed(() => {
+  const result = parsed.value;
+  const {start, end} = windowed.value,
+    buffer = renderedWindow.value;
+  if (!result || start < buffer.start || end > buffer.end) return '';
+  return (
+    result.prefix +
+    result.lines.slice(start - buffer.start, end - buffer.start).join('\n') +
+    result.suffix
+  );
+});
 function measureViewport() {
   if (!field.value) return;
   scrollTop.value = field.value.scrollTop;
@@ -84,13 +90,17 @@ async function highlight() {
     highlightRequest?.abort();
     const request = new AbortController();
     highlightRequest = request;
-    const {start, end} = windowed.value;
+    const start = Math.max(0, windowed.value.start - 48);
+    const end = Math.min(lineCount.value, windowed.value.end + 48);
     const html = await highlightCode(
       {code: props.modelValue, language: props.language, channel, start, end},
       request.signal,
     );
     if (!active || current !== serial) return;
-    if (start !== windowed.value.start || end !== windowed.value.end) return;
+    if (start > windowed.value.start || end < windowed.value.end) {
+      highlightTimer = setTimeout(highlight, 0);
+      return;
+    }
     renderedWindow.value = {start, end};
     highlighted.value = html;
     warning.value = '';
@@ -130,6 +140,7 @@ onMounted(() => {
       else {
         highlightRequest?.abort();
         clearTimeout(highlightTimer);
+        highlightTimer = undefined;
         ++serial;
       }
     },
@@ -145,10 +156,15 @@ watch(
   ([start, end], previous) => {
     if (previous && start === previous[0] && end === previous[1]) return;
     if (!visible || !active || contentPending) return;
-    ++serial;
-    highlightRequest?.abort();
-    clearTimeout(highlightTimer);
-    highlightTimer = setTimeout(highlight, 16);
+    const buffer = renderedWindow.value;
+    if (
+      highlighted.value &&
+      (buffer.start === 0 || start >= buffer.start + 16) &&
+      (buffer.end === lineCount.value || end <= buffer.end - 16)
+    )
+      return;
+    if (highlightTimer === undefined)
+      highlightTimer = setTimeout(highlight, 16);
   },
   {flush: 'post'},
 );

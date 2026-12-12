@@ -18,7 +18,10 @@ const context = {
   withDefaults: (value) => value,
   defineExpose() {},
   setTimeout: (fn) => {
-    timers.set(++id, fn);
+    timers.set(++id, () => {
+      timers.clear();
+      fn();
+    });
     return id;
   },
   clearTimeout: (id) => timers.delete(id),
@@ -86,6 +89,7 @@ for (let i = 0; i < 20; i++) drafts.value.javascript = 'edit' + i;
 assert.equal(writes.length, 0, 'typing never writes synchronously');
 assert.equal(timers.size, 1, 'typing coalesces writes');
 [...timers.values()][0]();
+[...timers.values()].at(-1)();
 assert.equal(writes.length, 1);
 assert.equal(writes[0].value.drafts.javascript, 'edit19');
 input.value = 'new input';

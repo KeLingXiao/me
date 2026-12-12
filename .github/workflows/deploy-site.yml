@@ -80,6 +80,17 @@ jobs:
       - name: Verify Pages paths
         run: pnpm docs:verify
 
+      - name: Check mobile performance
+        run: pnpm perf:mobile
+
+      - name: Save performance measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-performance
+          path: site/.vitepress/cache/mobile-performance.json
+          if-no-files-found: ignore
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

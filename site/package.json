@@ -14,6 +14,7 @@
     "docs:preview": "vitepress preview --host 127.0.0.1 --port 3000",
     "docs:check": "node scripts/check.mjs",
     "docs:check-learning": "node --experimental-strip-types tests/check-learning.mjs",
+    "perf:mobile": "node scripts/check-mobile.mjs",
     "docs:verify": "node scripts/check-site.mjs",
     "docs:check-references": "node --experimental-strip-types tests/check-reference-links.mjs",
     "typecheck": "tsc -p tsconfig.node.json && vue-tsc -p tsconfig.app.json && tsc -p tsconfig.worker.json"
@@ -33,6 +34,7 @@
     "@types/markdown-it": "^14.2.0",
     "@types/node": "^24.19.4",
     "markdown-it-mathjax3": "4.3.2",
+    "playwright-core": "1.65.1",
     "prettier": "3.10.2",
     "sharp": "0.35.6",
     "vite": "5.4.21",

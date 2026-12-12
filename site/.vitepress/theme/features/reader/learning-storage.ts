@@ -1,5 +1,6 @@
 import {
   emptyLearning,
+  readingAnchor,
   parseLearning,
   type LearningData,
   type LearningEntry,
@@ -21,6 +22,7 @@ export function createLearningStorage(getStorage: () => LearningStorage) {
       progress: entry.progress,
       position: entry.position,
       heading: entry.heading,
+      ...readingAnchor(entry),
     });
     if (storage.getItem(readingKey(entry.path)) !== value)
       storage.setItem(readingKey(entry.path), value);
@@ -56,6 +58,9 @@ export function createLearningStorage(getStorage: () => LearningStorage) {
       ) {
         entry.progress = Math.max(0, Math.min(100, position.progress));
         entry.position = Math.max(0, Math.min(1e7, position.position));
+        delete entry.anchor;
+        delete entry.delta;
+        Object.assign(entry, readingAnchor(position));
         entry.heading =
           typeof position.heading === 'string'
             ? position.heading.slice(0, 200)
@@ -80,6 +85,8 @@ export function createLearningStorage(getStorage: () => LearningStorage) {
         progress: 0,
         position: 0,
         heading: '',
+        anchor: undefined,
+        delta: undefined,
       })),
     });
     if (lastSaved === value) return;

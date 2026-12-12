@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MobileOutline from './features/reader/MobileOutline.vue';
 import LocalizedTime from './components/LocalizedTime.vue';
 import DefaultTheme from 'vitepress/theme';
 import {copyText} from './clipboard';
@@ -66,8 +67,14 @@ const saved = computed(() => learning.bookmarked(route.path));
 const mastered = computed(() => learning.entry(route.path)?.status === 'done');
 const shareMessage = ref('');
 const minutes = computed(() => article.value?.minutes || 1);
-const {progress, resume, continueReading, startReading, measureReading} =
-  useReadingProgress(article);
+const {
+  outline,
+  progress,
+  resume,
+  continueReading,
+  startReading,
+  measureReading,
+} = useReadingProgress(article);
 let ready = false;
 function toggleBookmark() {
   learning.toggleBookmark(route.path, article.value?.title || page.value.title);
@@ -244,6 +251,11 @@ onUnmounted(() => {
             }}
           </button>
         </div>
+        <MobileOutline
+          v-if="article && outline.length"
+          :key="route.path"
+          :headings="outline"
+        />
         <LinkPreview />
         <CodeReference />
         <SidebarEnhancements v-if="page.frontmatter.sidebar !== false" />

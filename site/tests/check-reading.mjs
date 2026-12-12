@@ -25,9 +25,11 @@ const window = {
 const content = {
   getBoundingClientRect: () => ({bottom: 1200 - window.scrollY}),
 };
+let shift = 0;
 const heading = (top, textContent) => ({
+  id: textContent,
   textContent,
-  getBoundingClientRect: () => ({top: top - window.scrollY}),
+  getBoundingClientRect: () => ({top: top + shift - window.scrollY}),
 });
 const vue = {
   ref: (value) => ({value}),
@@ -80,7 +82,10 @@ const {useReadingProgress} = loadTypeScript(
           useLearning: () => ({
             visit: (...args) => visits.push(args),
             update: (...args) => saved.push(args),
-            entry: () => ({position: 400}),
+            entry: () =>
+              saved.length
+                ? {position: 300, anchor: 'First', delta: 200}
+                : {position: 400},
           }),
         };
       throw new Error(name);
@@ -104,6 +109,21 @@ timers.clear();
 assert.equal(saved.at(-1)[0], '/notes/first');
 assert.equal(saved.at(-1)[2], 300);
 assert.equal(saved.at(-1)[3], 'First');
+assert.equal(saved.at(-1)[4], 'First');
+assert.equal(saved.at(-1)[5], 200);
+shift = 100;
+state.measureReading();
+state.resume.value = 300;
+state.continueReading();
+assert.equal(window.scrollY, 400);
+shift = 150;
+state.measureReading();
+assert.equal(window.scrollY, 450);
+events.get('wheel')();
+shift = 200;
+state.measureReading();
+assert.equal(window.scrollY, 450, 'do not move after user scroll');
+
 route.path = '/';
 article.value = undefined;
 navigate();

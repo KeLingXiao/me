@@ -117,6 +117,8 @@ export function createLearningStore(
     progress: number,
     position: number,
     heading: string,
+    anchor?: string,
+    delta?: number,
   ) {
     if (!load()) return;
     const current = entry(path);
@@ -124,10 +126,12 @@ export function createLearningStore(
     if (
       current.progress === progress &&
       current.position === position &&
-      current.heading === heading
+      current.heading === heading &&
+      current.anchor === anchor &&
+      current.delta === delta
     )
       return;
-    Object.assign(current, {progress, position, heading});
+    Object.assign(current, {progress, position, heading, anchor, delta});
     saveReading(current);
   }
   function toggleDone(path: string, title: string) {

@@ -9,6 +9,7 @@ const route = useRoute();
 const open = ref(false);
 const query = ref('');
 const count = ref(0);
+const searching = ref(false);
 const current = ref(0);
 const field = ref<HTMLInputElement>();
 const trigger = ref<HTMLButtonElement>();
@@ -32,7 +33,10 @@ function invalidate(records: MutationRecord[]) {
   clear();
   index = undefined;
   clearTimeout(timer);
-  if (open.value && query.value.trim()) timer = setTimeout(search, 120);
+  if (open.value && query.value.trim()) {
+    searching.value = true;
+    timer = setTimeout(search, 120);
+  }
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -45,6 +49,7 @@ function clear() {
     registry()?.delete('article-find');
     registry()?.delete('article-current');
   }
+  searching.value = false;
   ranges = [];
   count.value = 0;
   current.value = 0;
@@ -91,73 +96,88 @@ async function search() {
   const keyword = query.value.trim();
   const article = document.querySelector('.VPDoc .vp-doc');
   if (!keyword || !article || !open.value) return;
-  if (article !== indexedArticle) {
-    observer?.disconnect();
-    indexedArticle = article;
-    index = undefined;
-    observer = new MutationObserver(invalidate);
-    observer.observe(article, {
-      subtree: true,
-      childList: true,
-      characterData: true,
-      attributes: true,
-      attributeOldValue: true,
-      attributeFilter: ['class', 'hidden', 'open', 'style', 'aria-hidden'],
-    });
-  }
-  if (!index) {
-    const built = await createTextIndex(
-      article,
-      () => version === searchVersion && open.value,
-    );
-    if (!built || version !== searchVersion || !open.value) return;
-    index = built;
-    ++indexVersion;
-  }
-  const {nodes, text} = index;
-  const pattern = new RegExp(
-    keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
-    'gi',
-  );
-  const localMatches = () => {
-    const matches: number[][] = [];
-    for (const match of text.matchAll(pattern)) {
-      matches.push([match.index!, match.index! + match[0].length]);
-      if (matches.length === 500) break;
-    }
-    return matches;
-  };
-  let offsets: number[][];
-  const request = new AbortController();
-  searchRequest = request;
+  searching.value = true;
   try {
-    offsets =
-      text.length > 50_000
-        ? await searchText(
-            {version: indexVersion, text, keyword},
-            request.signal,
-          )
-        : localMatches();
-  } catch {
-    if (version !== searchVersion) return;
-    offsets = localMatches();
+    if (article !== indexedArticle) {
+      observer?.disconnect();
+      indexedArticle = article;
+      index = undefined;
+      observer = new MutationObserver(invalidate);
+      observer.observe(article, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+        attributeOldValue: true,
+        attributeFilter: ['class', 'hidden', 'open', 'style', 'aria-hidden'],
+      });
+    }
+    if (!index) {
+      const built = await createTextIndex(
+        article,
+        () => version === searchVersion && open.value,
+      );
+      if (!built || version !== searchVersion || !open.value) return;
+      index = built;
+      ++indexVersion;
+    }
+    const {nodes, text} = index;
+    const pattern = new RegExp(
+      keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+      'gi',
+    );
+    const localMatches = () => {
+      const matches: number[][] = [];
+      for (const match of text.matchAll(pattern)) {
+        matches.push([match.index!, match.index! + match[0].length]);
+        if (matches.length === 500) break;
+      }
+      return matches;
+    };
+    let offsets: number[][];
+    const request = new AbortController();
+    searchRequest = request;
+    try {
+      offsets =
+        text.length > 50_000
+          ? await searchText(
+              {version: indexVersion, text, keyword},
+              request.signal,
+            )
+          : localMatches();
+    } catch {
+      if (version !== searchVersion) return;
+      offsets = localMatches();
+    }
+    if (version !== searchVersion || !open.value) return;
+    const found: Range[] = [];
+    let deadline = performance.now() + 4;
+    for (const [start, end] of offsets) {
+      if (
+        found.length &&
+        (found.length % 64 === 0 || performance.now() >= deadline)
+      ) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        if (version !== searchVersion || !open.value) return;
+        deadline = performance.now() + 4;
+      }
+      const first = findOffset(nodes, start);
+      const last = findOffset(nodes, end, true);
+      if (!first || !last) continue;
+      const range = document.createRange();
+      range.setStart(first.node, start - first.start);
+      range.setEnd(last.node, end - last.start);
+      found.push(range);
+      if (found.length >= 500) break;
+    }
+    ranges = found;
+    count.value = ranges.length;
+    const Highlight = (window as any).Highlight;
+    if (Highlight && registry())
+      registry()!.set('article-find', new Highlight(...ranges));
+  } finally {
+    if (version === searchVersion) searching.value = false;
   }
-  if (version !== searchVersion || !open.value) return;
-  for (const [start, end] of offsets) {
-    const first = findOffset(nodes, start);
-    const last = findOffset(nodes, end, true);
-    if (!first || !last) continue;
-    const range = document.createRange();
-    range.setStart(first.node, start - first.start);
-    range.setEnd(last.node, end - last.start);
-    ranges.push(range);
-    if (ranges.length >= 500) break;
-  }
-  count.value = ranges.length;
-  const Highlight = (window as any).Highlight;
-  if (Highlight && registry())
-    registry()!.set('article-find', new Highlight(...ranges));
-  // Keep the viewport stable while typing; Enter selects the first match.
 }
 function keyboard(event: KeyboardEvent) {
   if (event.altKey && event.key.toLowerCase() === 'f') {
@@ -170,10 +190,12 @@ function keyboard(event: KeyboardEvent) {
   }
 }
 watch(query, () => {
-  searchRequest?.abort();
-  ++searchVersion;
+  clear();
   clearTimeout(timer);
-  timer = setTimeout(search, 120);
+  if (open.value && query.value.trim()) {
+    searching.value = true;
+    timer = setTimeout(search, 120);
+  }
 });
 watch(
   () => route.path,
@@ -223,11 +245,13 @@ onUnmounted(() => {
         @keydown.enter.prevent="jump($event.shiftKey ? -1 : 1)"
       />
       <span role="status">{{
-        count
-          ? `${current}/${count}${count === 500 ? '+' : ''}`
-          : query.trim()
-            ? '无匹配'
-            : '0/0'
+        searching
+          ? '搜索中…'
+          : count
+            ? `${current}/${count}${count === 500 ? '+' : ''}`
+            : query.trim()
+              ? '无匹配'
+              : '0/0'
       }}</span>
       <button
         :disabled="!count"

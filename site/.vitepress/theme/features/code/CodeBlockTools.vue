@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {nextTick, onMounted, onUnmounted, ref, watch} from 'vue';
+import {nextTick, onMounted, onBeforeUnmount, ref, watch} from 'vue';
 import {useRoute} from 'vitepress';
 const route = useRoute();
 const dialog = ref<HTMLDialogElement>();
@@ -8,9 +8,18 @@ let listeners: (() => void)[] = [];
 let trigger: HTMLElement | undefined;
 let observer: IntersectionObserver | undefined;
 let generation = 0;
+function releaseContent() {
+  // A queued close event from the previous opening must not clear a new one.
+  if (dialog.value?.open) return;
+  content.value?.replaceChildren();
+  const previous = trigger;
+  trigger = undefined;
+  if (previous?.isConnected) previous.focus({preventScroll: true});
+}
 function close() {
   dialog.value?.close();
-  trigger?.focus();
+  // Release synchronously on navigation/unmount, before refs disappear.
+  releaseContent();
 }
 async function enhance() {
   const current = ++generation;
@@ -47,8 +56,8 @@ async function enhance() {
     full.textContent = '全屏查看';
     full.setAttribute('aria-haspopup', 'dialog');
     const open = () => {
-      trigger = full;
       if (!content.value || !dialog.value) return;
+      trigger = full;
       const pre = block.querySelector('pre')!.cloneNode(true);
       content.value.replaceChildren(pre);
       dialog.value.showModal();
@@ -85,7 +94,7 @@ watch(
   },
   {flush: 'post'},
 );
-onUnmounted(() => {
+onBeforeUnmount(() => {
   ++generation;
   observer?.disconnect();
   listeners.forEach((remove) => remove());
@@ -97,6 +106,7 @@ onUnmounted(() => {
     ref="dialog"
     class="code-fullscreen"
     aria-label="代码全屏查看"
+    @close="releaseContent"
     @click="
       (event) => {
         if (event.target === dialog) close();

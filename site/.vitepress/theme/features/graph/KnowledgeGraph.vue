@@ -141,6 +141,7 @@ function settleReducedSimulation() {
 }
 function finishSimulation() {
   clearTimeout(settleTimer);
+  labelsDirty = true;
   simulation = undefined;
   nodes.forEach((n) => {
     n.vx = n.vy = 0;
@@ -165,7 +166,29 @@ function requestFrame() {
   )
     frame = requestAnimationFrame(animate);
 }
+let interval = 1000 / 30,
+  sampleTime = 0,
+  slowFrames = 0,
+  samples = 0;
+function adaptCadence(now: number) {
+  if (!motion.value || drag || pinch || !lightweight.value) {
+    sampleTime = 0;
+    return;
+  }
+  const gap = now - sampleTime;
+  if (sampleTime && gap > 0 && gap < 250) {
+    if (gap > 24) slowFrames++;
+    if (++samples >= 36) {
+      if (slowFrames > 10) interval = Math.min(1000 / 15, interval + 1000 / 60);
+      else if (slowFrames < 3)
+        interval = Math.max(1000 / 30, interval - 1000 / 60);
+      slowFrames = samples = 0;
+    }
+  }
+  sampleTime = now;
+}
 function animate(now: number) {
+  adaptCadence(now);
   frame = 0;
   if (pinch) {
     applyPinch();
@@ -188,7 +211,7 @@ function animate(now: number) {
   if (
     (lightweight.value || (!simulation && !layoutTween && !drag)) &&
     lastFrame &&
-    now - lastFrame < 1000 / 30
+    now - lastFrame < (lightweight.value ? interval : 1000 / 30) - 0.8
   ) {
     if (nodeMoved) paintPositions(drag?.node);
     requestFrame();
@@ -217,7 +240,10 @@ function animate(now: number) {
           n.y = progress === 1 ? to.y : from.y + (to.y - from.y) * ease;
         }
       }
-      if (progress === 1) layoutTween = undefined;
+      if (progress === 1) {
+        layoutTween = undefined;
+        labelsDirty = true;
+      }
     } else if (!selected.value && !gravity.value) {
       elapsed += dt;
       // Damped springs give the original force layout its floating, settling movement.
@@ -329,6 +355,7 @@ function reset() {
   scale.value = 1;
   offset.x = offset.y = 0;
   paintCamera();
+  labelsDirty = true;
   nodes.forEach((n) => {
     Object.assign(n, original.get(n.id));
     baseline.set(n.id, {x: n.x, y: n.y});
@@ -343,8 +370,10 @@ let cameraTransform = '';
 function paintCamera() {
   const transform = `translate(${offset.x} ${offset.y}) translate(500 400) scale(${scale.value}) translate(-500 -400)`;
   if (transform === cameraTransform) return;
+  labelsDirty = true;
   cameraTransform = transform;
   camera.value?.setAttribute('transform', transform);
+  paintPositions();
 }
 watch(scale, paintCamera, {flush: 'post'});
 // Cache the root SVG transform once per gesture, before any position writes.
@@ -475,9 +504,22 @@ function up(e: PointerEvent) {
   if (pinch) {
     applyPinch();
     pointers.delete(e.pointerId);
-    if (!pointers.size) {
-      pinch = undefined;
-      pendingPinch = false;
+    pinch = undefined;
+    pendingPinch = false;
+    const remaining = pointers.entries().next().value;
+    if (remaining) {
+      const [pointer, p] = remaining;
+      drag = {
+        pointer,
+        matrix: gestureMatrix,
+        scale: scale.value,
+        x: p.x,
+        y: p.y,
+        ox: offset.x,
+        oy: offset.y,
+        moved: true,
+      };
+    } else {
       dragging.value = false;
       requestFrame();
     }
@@ -511,16 +553,86 @@ function path(e: {from: string; to: string}) {
     b = lookup.get(e.to)!;
   return `M${a.x} ${a.y}L${b.x} ${b.y}`;
 }
-type NodePaint = {element: SVGGElement; node: Node; x?: number; y?: number};
-type EdgePaint = {element: SVGPathElement; a: Node; b: Node; value?: string};
+type NodePaint = {
+  outside?: boolean;
+  label?: SVGTextElement | null;
+  element: SVGGElement;
+  node: Node;
+  x?: number;
+  y?: number;
+};
+type EdgePaint = {
+  outside?: boolean;
+  element: SVGPathElement;
+  a: Node;
+  b: Node;
+  value?: string;
+};
 let nodePaints: NodePaint[] = [];
 let edgePaints: EdgePaint[] = [];
 const nodePaintById = new Map<string, NodePaint>();
 const edgePaintByNode = new Map<string, EdgePaint[]>();
+let labelsDirty = true;
+let viewportScale = 1,
+  halfWidth = 500,
+  halfHeight = 400;
+let stageResize: ResizeObserver | undefined;
+function measureStage() {
+  if (!svg.value) return;
+  const {clientWidth: w, clientHeight: h} = svg.value;
+  if (!w || !h) return;
+  labelsDirty = true;
+  viewportScale = Math.min(w / 1000, h / 800);
+  halfWidth = w / (2 * viewportScale);
+  halfHeight = h / (2 * viewportScale);
+  paintPositions();
+}
 function paintPositions(movedNode?: Node) {
+  const zoom = scale.value;
+  const left = 500 - (halfWidth + offset.x) / zoom,
+    right = 500 + (halfWidth - offset.x) / zoom;
+  const top = 400 - (halfHeight + offset.y) / zoom,
+    bottom = 400 + (halfHeight - offset.y) / zoom;
+  const font = Math.max(13, Math.min(32, 11 / (zoom * viewportScale)));
+  const occupied: {x: number; y: number; w: number}[] = [];
+  const prioritize = (item: NodePaint) =>
+    !!selected.value &&
+    (item.node.id === selected.value || rings.value.first.has(item.node.id));
+  const labels = lightweight.value && !movedNode && labelsDirty;
+  if (labels) labelsDirty = false;
+  if (labels && selected.value)
+    nodePaints.sort((a, b) => Number(prioritize(b)) - Number(prioritize(a)));
+
   const single = movedNode ? nodePaintById.get(movedNode.id) : undefined;
   for (const item of movedNode ? (single ? [single] : []) : nodePaints) {
     const {node, element} = item;
+    const margin = font * 9;
+    const outside =
+      node.x < left - margin ||
+      node.x > right + margin ||
+      node.y < top - 50 ||
+      node.y > bottom + 30;
+    if (outside !== !!item.outside) {
+      item.outside = outside;
+      element.style.display = outside ? 'none' : '';
+    }
+    if (outside) continue;
+    if (labels && item.label) {
+      const text = item.label;
+      const w = Math.min(17, node.title.length) * font * 0.47;
+      const hide =
+        !prioritize(item) &&
+        occupied.some(
+          (r) =>
+            Math.abs(r.y - node.y) < font * 1.25 &&
+            Math.abs(r.x - node.x) < r.w + w,
+        );
+      if (!hide) occupied.push({x: node.x, y: node.y, w});
+      const size = Math.round(font * 2) / 2 + 'px';
+      if (text.style.fontSize !== size) text.style.fontSize = size;
+      const display = hide ? 'none' : '';
+      if (text.style.display !== display) text.style.display = display;
+    }
     // Subpixel precision is sufficient for the graph; avoid imperceptible writes.
     const x = Math.round(node.x * 100) / 100,
       y = Math.round(node.y * 100) / 100;
@@ -533,6 +645,16 @@ function paintPositions(movedNode?: Node) {
     ? edgePaintByNode.get(movedNode.id) || []
     : edgePaints) {
     const {a, b} = item;
+    const outside =
+      Math.max(a.x, b.x) < left - 5 ||
+      Math.min(a.x, b.x) > right + 5 ||
+      Math.max(a.y, b.y) < top - 5 ||
+      Math.min(a.y, b.y) > bottom + 5;
+    if (outside !== !!item.outside) {
+      item.outside = outside;
+      item.element.style.display = outside ? 'none' : '';
+    }
+    if (outside) continue;
     const value = `M${Math.round(a.x * 100) / 100} ${Math.round(a.y * 100) / 100}L${Math.round(b.x * 100) / 100} ${Math.round(b.y * 100) / 100}`;
     if (item.value === value) continue;
     item.value = value;
@@ -540,6 +662,7 @@ function paintPositions(movedNode?: Node) {
   }
 }
 function collectElements() {
+  labelsDirty = true;
   nodePaintById.clear();
   edgePaintByNode.clear();
   nodePaints = [
@@ -547,7 +670,16 @@ function collectElements() {
   ].flatMap((element) => {
     const node = lookup.get(element.dataset.node!);
     if (!node) return [];
-    const item = {element, node};
+    const item = {
+      element,
+      node,
+      label: element.querySelector?.('text'),
+      outside: element.style?.display === 'none',
+    };
+    if (item.label && !lightweight.value) {
+      item.label.style.display = '';
+      item.label.style.fontSize = '';
+    }
     nodePaintById.set(node.id, item);
     return [item];
   });
@@ -557,7 +689,7 @@ function collectElements() {
     const a = lookup.get(element.dataset.from!),
       b = lookup.get(element.dataset.to!);
     if (!a || !b) return [];
-    const item = {element, a, b};
+    const item = {element, a, b, outside: element.style?.display === 'none'};
     for (const node of [a, b]) {
       const adjacent = edgePaintByNode.get(node.id) || [];
       adjacent.push(item);
@@ -569,7 +701,15 @@ function collectElements() {
 }
 // Recollect only when the SVG node/path sets change, after Vue patches them.
 watch(
-  [visibleNodes, visibleEdges, showEdges, streams, decorativeMotion],
+  [
+    visibleNodes,
+    visibleEdges,
+    showEdges,
+    streams,
+    decorativeMotion,
+    lightweight,
+    selected,
+  ],
   collectElements,
   {
     flush: 'post',
@@ -578,6 +718,9 @@ watch(
 // Selecting changes decorative children but never the position element sets.
 onMounted(() => {
   collectElements();
+  measureStage();
+  stageResize = new ResizeObserver(measureStage);
+  if (svg.value) stageResize.observe(svg.value);
   loadLearning();
   media = matchMedia('(prefers-reduced-motion: reduce)');
   syncMotion();
@@ -599,6 +742,7 @@ onUnmounted(() => {
   clearTimeout(settleTimer);
   cancelAnimationFrame(frame);
   pendingMove = undefined;
+  stageResize?.disconnect();
   pointers.clear();
   pinch = undefined;
   drag = undefined;

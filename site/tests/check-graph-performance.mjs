@@ -147,7 +147,7 @@ vm.runInNewContext(
   ts.transpileModule(
     graphSource +
       `
-exports.api = {nodes, category, animate, collectElements, paintPositions, svg, down, move, up, camera, offset, scale, paused, lightweight, requestFrame, moveTo, selected, hidden};
+exports.api = {nodes, category, animate, collectElements, paintPositions, svg, down, move, up, camera, offset, scale, paused, lightweight, requestFrame, moveTo, selected, hidden, adaptCadence, interval:()=>interval};
 `,
     {
       compilerOptions: {
@@ -163,6 +163,7 @@ api.category.value = 'one';
 const writes = [];
 const attrs = new Map();
 const element = {
+  style: {},
   dataset: {node: 'a'},
   getAttribute: (key) => attrs.get(key),
   setAttribute: (key, value) => {
@@ -310,7 +311,11 @@ assert.equal(api.scale.value, 2);
 assert.equal(cameraWrites.length, beforeCamera + 1);
 assert.equal(writes.length, beforePinch);
 api.up({...touch(500, 2), type: 'pointerup'});
-api.up({...touch(100, 1), type: 'pointerup'});
+const pinchX = api.offset.x;
+api.move(touch(132, 1));
+api.animate(3020);
+assert.equal(api.offset.x, pinchX + 32, 'remaining finger pans immediately');
+api.up({...touch(132, 1), type: 'pointerup'});
 assert.equal(api.selected.value, '', 'pinch must not select a node');
 api.down(touch(0, 1));
 api.move(touch(20, 1));
@@ -339,3 +344,17 @@ assert.equal(
 console.log(
   'PASS: mobile animation parity, capped physics, immediate input, focus tween, pinch zoom and hidden-page suspension',
 );
+
+api.hidden.value = false;
+for (let i = 1; i <= 40; i++) api.adaptCadence(5000 + i * 40);
+assert.ok(api.interval() > 34, 'slow frames reduce ambient frequency');
+for (let i = 1; i <= 90; i++) api.adaptCadence(6600 + i * 16);
+assert.ok(api.interval() < 34, 'fast frames recover the ambient frequency');
+api.offset.x = 4000;
+api.paintPositions();
+assert.equal(element.style.display, 'none');
+api.offset.x = 0;
+api.offset.y = 0;
+api.scale.value = 1;
+api.paintPositions();
+assert.equal(element.style.display, '');

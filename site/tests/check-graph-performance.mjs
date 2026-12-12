@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
+import {pinchCamera} from '../.vitepress/theme/features/graph/graph-gesture.ts';
 import {getArticleIndex} from '../.vitepress/theme/article-index.ts';
 
 const source = fs.readFileSync(
@@ -121,6 +122,7 @@ const graph = {
           edges: [],
         },
       };
+    if (name === './graph-gesture') return {pinchCamera};
     if (name === './graph-drag')
       return {
         createDragSimulation: (...args) => {
@@ -145,7 +147,7 @@ vm.runInNewContext(
   ts.transpileModule(
     graphSource +
       `
-exports.api = {nodes, category, animate, collectElements, paintPositions, svg, down, move, up, camera, offset, scale, paused, lightweight, requestFrame, moveTo};
+exports.api = {nodes, category, animate, collectElements, paintPositions, svg, down, move, up, camera, offset, scale, paused, lightweight, requestFrame, moveTo, selected, hidden};
 `,
     {
       compilerOptions: {
@@ -262,52 +264,78 @@ console.log(
   'PASS: pointer coalescing, camera-only pan, cached transforms, release flushing and paused node drag',
 );
 
-// Mobile has no idle animation or drag physics, but preserves direct movement,
-// release positions and explicit focus/reset layouts.
+// Mobile retains desktop motion, drag physics and layout transitions.
 api.lightweight.value = true;
-watchers.find(([source]) => source === api.lightweight)[1]();
 api.paused.value = false;
 api.animate(2000);
-const idleFrames = scheduledFrames;
-api.requestFrame();
-assert.equal(
-  scheduledFrames,
-  idleFrames,
-  'mobile idle never schedules a frame',
-);
 const mobilePhysics = physicsSteps;
 api.down(event(0, 'a'));
 const mobileStart = api.nodes[0].x;
 api.move(event(25, 'a'));
 api.animate(2034);
 assert.equal(api.nodes[0].x, mobileStart + 25);
+assert.ok(physicsSteps > mobilePhysics, 'mobile keeps connected drag physics');
+const steps = physicsSteps;
+api.move(event(30, 'a'));
+api.animate(2040);
 assert.equal(
-  physicsSteps,
-  mobilePhysics,
-  'mobile node drag skips whole-graph physics',
+  api.nodes[0].x,
+  mobileStart + 30,
+  'input stays responsive between physics frames',
 );
-api.up({...event(25, 'a'), type: 'pointerup'});
-const releaseFrames = scheduledFrames;
-api.requestFrame();
-assert.equal(
-  scheduledFrames,
-  releaseFrames,
-  'mobile release starts no settling or ambient loop',
-);
+assert.equal(physicsSteps, steps, 'mobile physics is capped at 30 fps');
+api.up({...event(30, 'a'), type: 'pointerup'});
 api.moveTo(new Map([['a', {x: 300, y: 400}]]));
+assert.notEqual(
+  api.nodes[0].x,
+  300,
+  'mobile preserves animated focus transitions',
+);
+api.animate(2100);
+api.animate(2900);
 assert.equal(api.nodes[0].x, 300);
 assert.equal(api.nodes[0].y, 400);
-assert.equal(
-  scheduledFrames,
-  releaseFrames,
-  'mobile focus layout commits without a tween loop',
+
+// Two fingers zoom around their midpoint; only the camera is painted.
+const touch = (x, id) => ({...event(x), pointerId: id, pointerType: 'touch'});
+api.down(touch(100, 1));
+api.down(touch(300, 2));
+const beforePinch = writes.length,
+  beforeCamera = cameraWrites.length;
+api.move(touch(400, 2));
+api.move(touch(500, 2));
+assert.equal(cameraWrites.length, beforeCamera);
+api.animate(3000);
+assert.equal(api.scale.value, 2);
+assert.equal(cameraWrites.length, beforeCamera + 1);
+assert.equal(writes.length, beforePinch);
+api.up({...touch(500, 2), type: 'pointerup'});
+api.up({...touch(100, 1), type: 'pointerup'});
+assert.equal(api.selected.value, '', 'pinch must not select a node');
+api.down(touch(0, 1));
+api.move(touch(20, 1));
+api.up({...touch(20, 1), type: 'pointerup'});
+assert.equal(api.scale.value, 2, 'single-finger pan works after pinch');
+api.hidden.value = true;
+const hiddenPhysics = physicsSteps;
+api.animate(4000);
+assert.equal(physicsSteps, hiddenPhysics, 'hidden graphs run no physics');
+const camera = pinchCamera(
+  {center: {x: 200, y: 200}, distance: 100, scale: 1, offset: {x: 0, y: 0}},
+  {x: 100, y: 200},
+  {x: 300, y: 200},
 );
-api.lightweight.value = false;
-watchers.find(([source]) => source === api.lightweight)[1]();
-assert.ok(
-  scheduledFrames > releaseFrames,
-  'desktop ambient animation resumes after device change',
+assert.equal(camera.scale, 2);
+assert.equal(camera.x, 300);
+assert.equal(camera.y, 200);
+assert.equal(
+  pinchCamera(
+    {center: {x: 0, y: 0}, distance: 1, scale: 1, offset: {x: 0, y: 0}},
+    {x: 0, y: 0},
+    {x: 100, y: 0},
+  ).scale,
+  3,
 );
 console.log(
-  'PASS: mobile idle/release has no animation loop, physics-free node drag and immediate layouts; desktop motion resumes',
+  'PASS: mobile animation parity, capped physics, immediate input, focus tween, pinch zoom and hidden-page suspension',
 );

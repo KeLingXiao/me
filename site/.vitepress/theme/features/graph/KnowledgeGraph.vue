@@ -5,6 +5,7 @@ import {data} from '../../graph.data.mts';
 import {gravityPositions, neighborhood} from './constellation-layout';
 import GraphTopicSelect from './GraphTopicSelect.vue';
 import {createDragSimulation} from './graph-drag';
+import {pinchCamera, type GraphPoint} from './graph-gesture';
 import {topics} from '../../../shared/topics';
 import {getArticleIndex} from '../../article-index';
 import {data as articles} from '../../page-previews.data.mts';
@@ -79,8 +80,7 @@ const dim = (n: Node) =>
   n.id !== selected.value &&
   !rings.value.first.has(n.id) &&
   !(gravity.value && rings.value.second.has(n.id));
-// Small viewports and coarse pointers use a static, unfiltered graph.
-// Interaction remains available without running a perpetual animation loop.
+// Keep the same graph and interactions on touch devices; cap background work instead.
 const lightweight = ref(false);
 const reduced = ref(false),
   inView = ref(true),
@@ -89,7 +89,7 @@ const reduced = ref(false),
 const motion = computed(
   () => !paused.value && !reduced.value && inView.value && !hidden.value,
 );
-const decorativeMotion = computed(() => motion.value && !lightweight.value);
+const decorativeMotion = computed(() => motion.value);
 const streams = computed(() =>
   !showEdges.value
     ? []
@@ -159,15 +159,19 @@ function requestFrame() {
   if (
     !frame &&
     (pendingMove ||
+      pendingPinch ||
       (motion.value &&
-        (simulation ||
-          layoutTween ||
-          (!lightweight.value && !selected.value && !gravity.value))))
+        (simulation || layoutTween || (!selected.value && !gravity.value))))
   )
     frame = requestAnimationFrame(animate);
 }
 function animate(now: number) {
   frame = 0;
+  if (pinch) {
+    applyPinch();
+    lastFrame = 0;
+    return;
+  }
   const nodeMoved = applyPendingMove();
   // Panning moves one group; it needs no node physics or coordinate writes.
   if (drag && !drag.node) {
@@ -179,20 +183,14 @@ function animate(now: number) {
     lastFrame = 0;
     return;
   }
-  // Mobile nodes move only in response to input or explicit layout changes.
-  if (lightweight.value && !simulation && !layoutTween) {
-    if (nodeMoved) paintPositions(drag?.node);
-    lastFrame = 0;
-    return;
-  }
-  // Ambient drift needs only 30 fps; keep direct manipulation at display rate.
+  // Always consume direct input at display rate; cap mobile physics and ambient
+  // drawing to 30 fps while retaining the same layout and motion behavior.
   if (
-    !simulation &&
-    !layoutTween &&
-    !drag &&
+    (lightweight.value || (!simulation && !layoutTween && !drag)) &&
     lastFrame &&
     now - lastFrame < 1000 / 30
   ) {
+    if (nodeMoved) paintPositions(drag?.node);
     requestFrame();
     return;
   }
@@ -246,7 +244,7 @@ function moveTo(positions: Map<string, {x: number; y: number}>) {
   nodes.forEach((n) => {
     n.vx = n.vy = 0;
   });
-  if (!motion.value || lightweight.value) {
+  if (!motion.value) {
     layoutTween = undefined;
     nodes.forEach((n) => {
       const p = positions.get(n.id);
@@ -341,11 +339,12 @@ function reset() {
 function label(n: Node) {
   return n.title.length > 16 ? n.title.slice(0, 16) + '…' : n.title;
 }
+let cameraTransform = '';
 function paintCamera() {
-  camera.value?.setAttribute(
-    'transform',
-    `translate(${offset.x} ${offset.y}) translate(500 400) scale(${scale.value}) translate(-500 -400)`,
-  );
+  const transform = `translate(${offset.x} ${offset.y}) translate(500 400) scale(${scale.value}) translate(-500 -400)`;
+  if (transform === cameraTransform) return;
+  cameraTransform = transform;
+  camera.value?.setAttribute('transform', transform);
 }
 watch(scale, paintCamera, {flush: 'post'});
 // Cache the root SVG transform once per gesture, before any position writes.
@@ -356,6 +355,20 @@ function point(e: PointerEvent, matrix: DOMMatrix | undefined) {
         y: matrix.b * e.clientX + matrix.d * e.clientY + matrix.f,
       }
     : {x: e.clientX, y: e.clientY};
+}
+const pointers = new Map<number, GraphPoint>();
+let gestureMatrix: DOMMatrix | undefined;
+let pinch: Parameters<typeof pinchCamera>[0] | undefined;
+let pendingPinch = false;
+function applyPinch() {
+  if (!pinch || !pendingPinch || pointers.size < 2) return;
+  pendingPinch = false;
+  const [a, b] = pointers.values();
+  const next = pinchCamera(pinch, a, b);
+  scale.value = next.scale;
+  offset.x = next.x;
+  offset.y = next.y;
+  paintCamera();
 }
 let pendingMove: {dx: number; dy: number} | undefined;
 let drag:
@@ -373,12 +386,31 @@ let drag:
   | undefined;
 const dragging = ref(false);
 function down(e: PointerEvent) {
-  if (e.button !== 0 || drag) return;
+  if (e.button !== 0 || pointers.size >= 2) return;
+  if (!pointers.size) gestureMatrix = svg.value?.getScreenCTM()?.inverse();
+  pointers.set(e.pointerId, point(e, gestureMatrix));
+  if (pointers.size === 2) {
+    if (applyPendingMove()) paintPositions(drag?.node);
+    if (simulation) finishSimulation();
+    layoutTween = undefined;
+    const [a, b] = pointers.values();
+    pinch = {
+      center: {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2},
+      distance: Math.hypot(a.x - b.x, a.y - b.y),
+      scale: scale.value,
+      offset: {...offset},
+    };
+    drag = undefined;
+    dragging.value = true;
+    svg.value?.setPointerCapture(e.pointerId);
+    return;
+  }
+  if (pinch) return;
   const id = (e.target as Element)
     .closest('[data-node]')
     ?.getAttribute('data-node');
   const node = id ? lookup.get(id) : undefined,
-    matrix = svg.value?.getScreenCTM()?.inverse(),
+    matrix = gestureMatrix,
     p = point(e, matrix);
   if (!node) {
     if (simulation) finishSimulation();
@@ -400,6 +432,13 @@ function down(e: PointerEvent) {
   svg.value?.setPointerCapture(e.pointerId);
 }
 function move(e: PointerEvent) {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, point(e, gestureMatrix));
+  if (pinch) {
+    pendingPinch = true;
+    requestFrame();
+    return;
+  }
   if (!drag || drag.pointer !== e.pointerId) return;
   const p = point(e, drag.matrix),
     dx = p.x - drag.x,
@@ -415,10 +454,8 @@ function applyPendingMove() {
   if (!move || !drag) return false;
   if (!drag.moved && drag.node) {
     layoutTween = undefined;
-    if (!lightweight.value) {
-      simulation = createDragSimulation(visibleNodes.value, visibleEdges.value);
-      simulationAge = 0;
-    }
+    simulation = createDragSimulation(visibleNodes.value, visibleEdges.value);
+    simulationAge = 0;
   }
   drag.moved = true;
   dragging.value = true;
@@ -434,6 +471,21 @@ function applyPendingMove() {
   return false;
 }
 function up(e: PointerEvent) {
+  if (!pointers.has(e.pointerId)) return;
+  if (pinch) {
+    applyPinch();
+    pointers.delete(e.pointerId);
+    if (!pointers.size) {
+      pinch = undefined;
+      pendingPinch = false;
+      dragging.value = false;
+      requestFrame();
+    }
+    if (svg.value?.hasPointerCapture(e.pointerId))
+      svg.value.releasePointerCapture(e.pointerId);
+    return;
+  }
+  pointers.delete(e.pointerId);
   if (!drag || drag.pointer !== e.pointerId) return;
   if (applyPendingMove()) paintPositions(drag.node);
   const previous = drag;
@@ -449,8 +501,6 @@ function up(e: PointerEvent) {
       settleReducedSimulation();
     } else requestFrame();
   }
-  if (previous.moved && previous.node && lightweight.value && !gravity.value)
-    baseline.set(previous.node.id, {x: previous.node.x, y: previous.node.y});
   requestFrame();
   if (svg.value?.hasPointerCapture(e.pointerId))
     svg.value.releasePointerCapture(e.pointerId);
@@ -461,35 +511,60 @@ function path(e: {from: string; to: string}) {
     b = lookup.get(e.to)!;
   return `M${a.x} ${a.y}L${b.x} ${b.y}`;
 }
-let nodeElements: SVGGElement[] = [];
-let edgeElements: SVGPathElement[] = [];
+type NodePaint = {element: SVGGElement; node: Node; x?: number; y?: number};
+type EdgePaint = {element: SVGPathElement; a: Node; b: Node; value?: string};
+let nodePaints: NodePaint[] = [];
+let edgePaints: EdgePaint[] = [];
+const nodePaintById = new Map<string, NodePaint>();
+const edgePaintByNode = new Map<string, EdgePaint[]>();
 function paintPositions(movedNode?: Node) {
-  for (const element of nodeElements) {
-    if (movedNode && element.dataset.node !== movedNode.id) continue;
-    const node = lookup.get(element.dataset.node!);
-    if (node) {
-      const transform = `translate(${node.x} ${node.y})`;
-      if (element.getAttribute('transform') !== transform)
-        element.setAttribute('transform', transform);
-    }
+  const single = movedNode ? nodePaintById.get(movedNode.id) : undefined;
+  for (const item of movedNode ? (single ? [single] : []) : nodePaints) {
+    const {node, element} = item;
+    // Subpixel precision is sufficient for the graph; avoid imperceptible writes.
+    const x = Math.round(node.x * 100) / 100,
+      y = Math.round(node.y * 100) / 100;
+    if (item.x === x && item.y === y) continue;
+    item.x = x;
+    item.y = y;
+    element.setAttribute('transform', `translate(${x} ${y})`);
   }
-  for (const element of edgeElements) {
-    const from = element.dataset.from,
-      to = element.dataset.to;
-    if (movedNode && from !== movedNode.id && to !== movedNode.id) continue;
-    if (from && to) {
-      const value = path({from, to});
-      if (element.getAttribute('d') !== value) element.setAttribute('d', value);
-    }
+  for (const item of movedNode
+    ? edgePaintByNode.get(movedNode.id) || []
+    : edgePaints) {
+    const {a, b} = item;
+    const value = `M${Math.round(a.x * 100) / 100} ${Math.round(a.y * 100) / 100}L${Math.round(b.x * 100) / 100} ${Math.round(b.y * 100) / 100}`;
+    if (item.value === value) continue;
+    item.value = value;
+    item.element.setAttribute('d', value);
   }
 }
 function collectElements() {
-  nodeElements = [
+  nodePaintById.clear();
+  edgePaintByNode.clear();
+  nodePaints = [
     ...(svg.value?.querySelectorAll<SVGGElement>('[data-node]') || []),
-  ];
-  edgeElements = [
+  ].flatMap((element) => {
+    const node = lookup.get(element.dataset.node!);
+    if (!node) return [];
+    const item = {element, node};
+    nodePaintById.set(node.id, item);
+    return [item];
+  });
+  edgePaints = [
     ...(svg.value?.querySelectorAll<SVGPathElement>('path[data-from]') || []),
-  ];
+  ].flatMap((element) => {
+    const a = lookup.get(element.dataset.from!),
+      b = lookup.get(element.dataset.to!);
+    if (!a || !b) return [];
+    const item = {element, a, b};
+    for (const node of [a, b]) {
+      const adjacent = edgePaintByNode.get(node.id) || [];
+      adjacent.push(item);
+      edgePaintByNode.set(node.id, adjacent);
+    }
+    return [item];
+  });
   paintPositions();
 }
 // Recollect only when the SVG node/path sets change, after Vue patches them.
@@ -500,20 +575,6 @@ watch(
     flush: 'post',
   },
 );
-watch(lightweight, () => {
-  cancelAnimationFrame(frame);
-  frame = 0;
-  lastFrame = 0;
-  if (lightweight.value) {
-    if (simulation) finishSimulation();
-    if (layoutTween) {
-      const target = layoutTween.to;
-      layoutTween = undefined;
-      moveTo(target);
-    }
-  }
-  requestFrame();
-});
 // Selecting changes decorative children but never the position element sets.
 onMounted(() => {
   collectElements();
@@ -538,6 +599,8 @@ onUnmounted(() => {
   clearTimeout(settleTimer);
   cancelAnimationFrame(frame);
   pendingMove = undefined;
+  pointers.clear();
+  pinch = undefined;
   drag = undefined;
   media?.removeEventListener('change', syncMotion);
   deviceMedia?.removeEventListener('change', syncDevice);
@@ -608,7 +671,6 @@ onUnmounted(() => {
             −</button
           ><button @click="reset">复位</button
           ><button
-            v-if="!lightweight"
             :aria-label="paused ? '播放图谱动画' : '暂停图谱动画'"
             :aria-pressed="paused"
             @click="paused = !paused"
@@ -635,15 +697,15 @@ onUnmounted(() => {
               <stop stop-color="#263155" stop-opacity=".35" />
               <stop offset="1" stop-color="#07080c" stop-opacity="0" />
             </radialGradient>
-            <filter
-              id="constellation-glow"
-              x="-150%"
-              y="-150%"
-              width="400%"
-              height="400%"
+            <radialGradient
+              v-for="(tint, i) in colors"
+              :key="tint"
+              :id="`constellation-halo-${i}`"
             >
-              <feGaussianBlur stdDeviation="6" />
-            </filter>
+              <stop :stop-color="tint" stop-opacity=".8" />
+              <stop offset=".35" :stop-color="tint" stop-opacity=".35" />
+              <stop offset="1" :stop-color="tint" stop-opacity="0" />
+            </radialGradient>
           </defs>
           <ellipse
             cx="510"
@@ -654,8 +716,7 @@ onUnmounted(() => {
           />
           <g class="background-stars" aria-hidden="true">
             <circle
-              v-for="(s, i) in lightweight ? stars.slice(0, 40) : stars"
-              :style="{'--twinkle-delay': `${-i * 0.37}s`}"
+              v-for="(s, i) in stars"
               :key="i"
               :cx="s.x"
               :cy="s.y"
@@ -725,10 +786,9 @@ onUnmounted(() => {
             >
               <circle class="node-hit" r="19" />
               <circle
-                v-if="!lightweight"
                 class="node-halo"
                 :r="radius(n) * 2.8"
-                filter="url(#constellation-glow)"
+                :fill="`url(#constellation-halo-${colors.indexOf(color(n))})`"
               />
               <circle
                 v-if="selected === n.id"
@@ -750,7 +810,9 @@ onUnmounted(() => {
           <span>{{
             gravity
               ? '一级关联围绕中心 · 二级关联分布于外围'
-              : '点击星点原位高亮 · 拖动节点或空白处 · 滚轮缩放'
+              : lightweight
+                ? '点击星点查看关联 · 单指拖动 · 双指缩放'
+                : '点击星点原位高亮 · 拖动节点或空白处 · 滚轮缩放'
           }}</span><button v-if="selected" @click="clear">取消选择 ×</button>
         </div>
       </section>
@@ -891,7 +953,7 @@ onUnmounted(() => {
 .motion-active .node-halo {
   animation: star-breathe 4.8s ease-in-out var(--pulse-delay, 0s) infinite;
 }
-.motion-active .background-stars circle {
+.motion-active .background-stars {
   animation: star-twinkle 5s ease-in-out var(--twinkle-delay, 0s) infinite;
 }
 @keyframes star-breathe {
@@ -1019,8 +1081,7 @@ svg {
   touch-action: none;
   cursor: grab;
 }
-/* Expensive glow filters and animated edge dashes repaint the entire SVG
-   during interaction. Restore them immediately when the gesture ends. */
+/* Suspend decorative repaints during direct manipulation. */
 .dragging .node-halo,
 .dragging .light-streams {
   display: none;
@@ -1028,7 +1089,7 @@ svg {
 .dragging .node-dot {
   filter: none;
 }
-.dragging .background-stars circle {
+.dragging .background-stars {
   animation-play-state: paused;
 }
 .dragging,
@@ -1068,8 +1129,7 @@ svg {
   fill: transparent;
 }
 .node-halo {
-  fill: var(--star-color);
-  opacity: 0.4;
+  opacity: 0.6;
   pointer-events: none;
 }
 .node-dot {
@@ -1077,7 +1137,6 @@ svg {
   stroke: #fff;
   stroke-opacity: 0.65;
   stroke-width: 0.7;
-  filter: drop-shadow(0 0 3px var(--star-color));
 }
 .chosen .node-dot {
   fill: #fff;
@@ -1252,6 +1311,10 @@ aside button:hover {
   }
 }
 @media (max-width: 700px) {
+  .graph-controls button {
+    min-width: 44px;
+    height: 44px;
+  }
   .graph-heading {
     align-items: stretch;
     flex-direction: column;
@@ -1312,31 +1375,6 @@ aside button:hover {
 @keyframes graph-flow {
   to {
     stroke-dashoffset: -100;
-  }
-}
-</style>
-
-<style scoped>
-.is-lightweight .node-dot {
-  filter: none;
-}
-.is-lightweight text {
-  paint-order: normal;
-  stroke: none;
-}
-.is-lightweight .dragging [data-node]:not(.chosen):not(.neighbor) text {
-  visibility: hidden;
-}
-@media (max-width: 767px), (pointer: coarse) {
-  .node-halo,
-  .light-streams {
-    display: none;
-  }
-  .node-dot {
-    filter: none;
-  }
-  .background-stars circle {
-    animation: none;
   }
 }
 </style>

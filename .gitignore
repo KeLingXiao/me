@@ -36,3 +36,5 @@ dist/
 
 # Vite configuration and data-loader compilation cache
 site/.vitepress/**/*.timestamp-*.mjs
+
+dirty/
